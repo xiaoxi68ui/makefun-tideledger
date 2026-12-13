@@ -73,6 +73,10 @@ the fight screen, so a catch is a number you grow, not a dice roll you watch.
 Mouse + keyboard. **SPACE** cast / hook / hold to reel (mouse hold works
 too), **1–6** spots, **1–9,0** baits, **↑↓** or mouse for target depth,
 **M** market, **L** logbook, **H** help.
+A six-step tutorial teaches one mechanic at a time (spot, bait, hook,
+sweet zone, surge release, counter bait) — skippable in the coach bar,
+resettable in HELP. The market is a harbor stall: rod rows show exactly
+what changes versus the rod in hand before you equip or buy.
 
 ## How it is built
 
