@@ -1,6 +1,6 @@
 # TIDE LEDGER — reel the tide, balance the book
 
-**24 species · 6 spots · 7 days · 5 baits · 12 gear upgrades — keep the tension in the sweet zone and every catch pays its arithmetic**
+**24 species · 6 spots · 7 days · 10 baits · 7 rods · 12 gear upgrades — keep the tension in the sweet zone and every catch pays its arithmetic**
 
 [![bounty](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
 [![rank](https://make.fun/badge/best-fishing-game-20261213-1200/xiaoxi68ui/makefun-tideledger/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
@@ -32,14 +32,27 @@ the fight screen, so a catch is a number you grow, not a dice roll you watch.
   species' depth band and multiply prices (×1.00–×1.25). The same fish is
   worth different money at different hours, and the market board moves
   again every dawn — green arrows pay above ledger, red below.
-- **Depth + bait decide the bite.** 24 species shadow their depth bands
-  across 6 spots (Lantern Shallows → Lantern Abyss); matching the bait tag
-  (worm / glow / fruit / meat) triples a species' bite weight. Strike on
-  the **!** — the first 0.35s is a **perfect hook ×1.25**.
+- **Depth + bait + rod decide everything.** 24 species shadow their depth
+  bands across 6 spots (Lantern Shallows → Lantern Abyss); matching the bait
+  tag (worm / glow / fruit / meat) triples a species' bite weight. But the
+  **10 baits are 10 tools, not 10 flavors**: Glass Shrimp bite 35% faster and
+  pull fish 6m shallower (more feints), Ember Midges soften surges 15% and
+  widen the perfect window 30%, Honeycomb gilds value +12% but bites slow,
+  Iron Minnows multiply bite weight ×1.8 per rarity tier and land 15%
+  heavier fish, Void Leeches drag fish 10m deeper and halve feints — and
+  several baits **calm a specific temper** (Glow Moth → COIL, Ember Midge →
+  INK-JET, Iron Minnow → LUNGE, Moon Pearl → MOONFALL) to 75% surge power.
+  The **7 rods change the fight**: Willow Flex widens the sweet zone to
+  40–85 and softens surges, Brass Winch reels 15% faster through a narrower
+  zone, Tempest builds combo 35% faster, Moonbone stamps margin notes at
+  +4% with a ×1.32 perfect hook, Abyss Pike reaches 18m deeper. Pairings are
+  strategy: Moon Pearl + Willow Flex tames the Leviathan's MOONFALL,
+  Moonfruit + Tempest farms combo, Koi Whisper + Ember Midge stacks the
+  perfect window. Strike on the **!** — a fast hook is a **perfect hook**.
 - **A day is worth deciding.** 8 casts a day for 7 days. Sell now, hold for
   one of 3 daily contracts, or spend on 12 permanent gear upgrades (braided
   line raises the snap limit, the storm lantern reads surges earlier, the
-  tide charm widens the sweet zone…). Earn **45,000g** — or take the
+  tide charm widens the sweet zone…). Earn **60,000g** — or take the
   **Moon Leviathan** from the Lantern Abyss, which answers only Moon Pearl
   bait.
 - A 24-species logbook with records, a final ledger grade (S–E), margin stamps,
@@ -52,7 +65,7 @@ the fight screen, so a catch is a number you grow, not a dice roll you watch.
 ## Controls
 
 Mouse + keyboard. **SPACE** cast / hook / hold to reel (mouse hold works
-too), **1–6** spots, **1–5** baits, **↑↓** or mouse for target depth,
+too), **1–6** spots, **1–9,0** baits, **↑↓** or mouse for target depth,
 **M** market, **L** logbook, **H** help.
 
 ## How it is built
@@ -61,10 +74,10 @@ too), **1–6** spots, **1–5** baits, **↑↓** or mouse for target depth,
 | --- | --- |
 | `game/index.html` | Page shell |
 | `game/src/logic.js` | Rules core: 24 species, 6 spots, tides, value arithmetic, fight simulation, economy, contracts, save sanitising (shared by browser + tests) |
-| `game/src/render.js` | Procedural canvas art: parametric fish (8 silhouettes), parallax water, boat and angler, bending rod |
+| `game/src/render.js` | Procedural canvas art: parametric fish (7 silhouettes), parallax water, boat and angler, bending rod |
 | `game/src/main.js` | Screens, input, animation, screenshot staging (`?shot=cover\|map\|reward\|settle`) |
 | `game/src/audio.js` | Procedural WebAudio score + SFX |
-| `tests/run.mjs` | Automated tests: every species bites and is landed by a bot, dumb policies snap/escape, every gear effect, 60 full 7-day playthroughs, corrupt/forged saves, mid-fight refresh resume, all-English and offline scans |
+| `tests/run.mjs` | Automated tests: every species bites and is landed by a bot, dumb policies snap/escape, every gear/bait/rod effect, all 70 bait × rod combos, 60 full 7-day playthroughs, corrupt/forged saves, mid-fight refresh resume, all-English and offline scans |
 | `main.ts` | make.fun entry program: copies `game/` + `screenshots/` to the output dir, writes `dossier.json` |
 | `vendor/makefun-game.ts` | Official kit library, unchanged |
 
