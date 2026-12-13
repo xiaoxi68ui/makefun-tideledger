@@ -586,5 +586,59 @@ for (let run = 0; run < 60; run++) {
   ok(L.buyBait(bare, 'worm') && bare.baits.worm === 1, 'buyBait tolerates missing key');
 }
 
+// --- 01:30 polish regressions: free-play unlocks, counters, bait prices ---
+{
+  // free fishing keeps unlocking without rewriting the sealed ledger
+  const fg = L.newGame(31); L.startDay(fg);
+  fg.earned = 500; fg.freePlay = true; fg.contracts = []; fg.gold = 100000;
+  eq(L.baitUnlocked(fg, L.baitById('midge')), false, 'midge locked at 500g basis');
+  fg.hold.push({ species: 1, weight: 1, value: 200, combo: 0, perfect: false, day: 7 });
+  L.sellEntry(fg, 0);
+  eq(fg.earned, 500, 'free sale does not touch sealed earned');
+  ok(fg.freeEarned >= 100, 'free sale accrues freeEarned');
+  eq(L.unlockEarned(fg), 500 + fg.freeEarned, 'unlock basis = earned + freeEarned');
+  ok(L.baitUnlocked(fg, L.baitById('midge')), 'free earnings unlock midge bait');
+  ok(L.spotUnlocked(fg, 2), 'free earnings unlock Sunken Ledger spot');
+  ok(L.buyBait(fg, 'midge'), 'free-unlocked bait can be bought');
+  fg.freeEarned = 10000;
+  ok(L.rodUnlocked(fg, L.rodById('abyss')) && L.buyRod(fg, 'abyss'),
+    'free earnings unlock + buy abyss rod');
+  eq(L.grade(fg).startsWith('E'), true, 'grade still reads sealed earned only');
+  // contract bonus also accrues to freeEarned, not earned
+  const cg = L.newGame(32); L.startDay(cg); cg.freePlay = true; cg.earned = 100;
+  cg.contracts = [{ species: 1, need: 1, have: 0, bonus: 777 }];
+  cg.hold.push({ species: 1, weight: 1, value: 50, combo: 0, perfect: false, day: 7 });
+  L.sellEntry(cg, 0);
+  eq(cg.earned, 100, 'free contract bonus sealed out of earned');
+  ok(cg.freeEarned >= 777, 'free contract bonus accrues to freeEarned');
+  // sanitize: freeEarned survives only with freePlay; forged basis stripped otherwise
+  const kept = L.sanitize({ seed: 1, earned: 500, freePlay: true, freeEarned: 900,
+    baits: { midge: 2, worm: 1 }, spot: 2 });
+  ok(kept.freeEarned === 900 && kept.baits.midge === 2 && kept.spot === 2,
+    'free-play save keeps freeEarned, bait stock and spot');
+  const forgedFree = L.sanitize({ seed: 1, earned: 0, freePlay: false, freeEarned: 999999,
+    baits: { moon: 5, worm: 1 }, rods: { abyss: true }, rod: 'abyss', spot: 5 });
+  eq(forgedFree.baits.moon, 0, 'freeEarned without freePlay unlocks nothing (bait)');
+  ok(!forgedFree.rods.abyss && forgedFree.rod === 'harbor',
+    'freeEarned without freePlay unlocks nothing (rod)');
+  eq(forgedFree.spot, 0, 'freeEarned without freePlay unlocks nothing (spot)');
+  // every temper has a counter bait, and the counter really calms it
+  for (const shape of Object.keys(L.TEMPERS)) {
+    const temper = L.TEMPERS[shape].name;
+    const counter = L.BAITS.filter(b => b.calms === temper)[0];
+    ok(!!counter, 'counter bait exists for ' + temper);
+    const sp = L.SPECIES.filter(x => x.shape === shape)[0];
+    const g = L.newGame(5); g.spot = sp.spot; g.earned = 99999; L.startDay(g);
+    const plain = L.surgePower(g, L.startFight(g, { species: sp.id, weight: 3, depth: 40, bait: 'worm' }, false));
+    const calmed = L.surgePower(g, L.startFight(g, { species: sp.id, weight: 3, depth: 40, bait: counter.id }, false));
+    ok(calmed < plain, counter.id + ' calms ' + temper);
+  }
+  // bait prices are a real decision vs fish value, rising with power
+  const costs = L.BAITS.map(b => b.cost);
+  ok(costs.every((v, i) => i === 0 || v > costs[i - 1]), 'bait costs strictly rise');
+  ok(L.baitById('worm').cost >= 10 && L.baitById('moon').cost >= 250,
+    'bait prices meaningful (worm>=10g, moon>=250g)');
+}
+
 console.log(pass + ' passed, ' + fail + ' failed');
 if (fails.length) { console.log(fails.slice(0, 30).join('\n')); process.exit(1); }
