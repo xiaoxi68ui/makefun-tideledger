@@ -59,10 +59,11 @@ function finShape(c,x,y,dx,dy,curve){c.beginPath();c.moveTo(x,y);
  c.quadraticCurveTo(x+dx*0.45,y+dy*0.75,x,y);c.closePath();}
 function drawFish(c,sp,x,y,len,dir,t,opts){
  opts=opts||{};var struggle=opts.struggle||1;
- var h=len*(sp.shape==='flat'?0.58:sp.shape==='eel'?0.30:sp.shape==='leviathan'?0.27:
+ var h=len*(sp.shape==='flat'?0.58:sp.shape==='eel'?0.30:sp.shape==='leviathan'?0.30:
    sp.shape==='squid'?0.46:sp.shape==='round'?0.52:sp.shape==='pike'?0.34:0.42);
  var wag=Math.sin(t*6.5+(opts.phase||0))*len*0.045*struggle;
- var bend=Math.sin(t*3.1+(opts.phase||0))*0.045*struggle;
+ // a hooked fish throws its whole body against the line, not a gentle swim
+ var bend=Math.sin(t*3.1+(opts.phase||0))*(opts.hooked?0.085:0.045)*struggle;
  c.save();c.translate(x,y);c.scale(dir,1);c.rotate(bend*(dir>0?1:-1)*0+ bend);
  // soft contact shadow in the water below
  c.fillStyle='rgba(2,12,24,0.35)';c.beginPath();
@@ -245,7 +246,7 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
    lg.addColorStop(0,'rgba(255,240,190,0.95)');lg.addColorStop(1,'rgba(255,220,140,0)');
    c.fillStyle=lg;c.beginPath();c.arc(len*0.66,-h*0.52,len*0.20,0,7);c.fill();
    c.fillStyle='#fff3c9';c.beginPath();c.arc(len*0.66,-h*0.52,Math.max(3,len*0.028),0,7);c.fill();}
- if(sp.id===6||sp.id===20){ // koi whiskers
+ if(sp.id===6||sp.id===20||sp.id===8){ // koi/carp whiskers
    c.strokeStyle=hsl(44,80,82,0.9);c.lineWidth=Math.max(1.6,len*0.010);c.lineCap='round';
    [1,-1].forEach(function(sgn){c.beginPath();c.moveTo(len*0.44,sgn*h*0.08);
      c.quadraticCurveTo(len*0.60,sgn*h*0.22+Math.sin(t*5)*3,len*0.70,sgn*h*0.12);c.stroke();});}
@@ -269,6 +270,20 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
    for(var cj=0;cj<7;cj++){var cx2=len*0.40-cj*len*0.080;
      c.quadraticCurveTo(cx2-len*0.028,-h*(0.72-cj*0.045),cx2-len*0.080,-h*(0.44-cj*0.028));}
    c.stroke();
+   // crown of three tall gold-tipped spines over the head: no other fish
+   // in the book wears one, so the boss reads at thumbnail size
+   for(var cs=0;cs<3;cs++){var csx=len*(0.42-cs*0.075),csTop=-h*(0.86-cs*0.13);
+     var csG=c.createLinearGradient(0,csTop,0,-h*0.2);
+     csG.addColorStop(0,hsl(48,100,opts.shadow?30:82,0.98));
+     csG.addColorStop(0.45,hsl(258,80,opts.shadow?16:46,0.96));
+     csG.addColorStop(1,hsl(228,80,opts.shadow?12:28,0.96));
+     c.fillStyle=csG;c.beginPath();
+     c.moveTo(csx,-h*0.18);
+     c.quadraticCurveTo(csx-len*0.012,csTop+h*0.22,csx-len*0.045,csTop);
+     c.quadraticCurveTo(csx-len*0.055,-h*0.30,csx-len*0.070,-h*0.16);
+     c.closePath();c.fill();
+     c.fillStyle=hsl(48,100,86,opts.shadow?0.25:0.98);c.beginPath();
+     c.arc(csx-len*0.045,csTop,len*0.011,0,7);c.fill();}
    // long pectoral fin sweeping off the flank
    var flapL=Math.sin(t*2.6)*h*0.06;
    var pecG=c.createLinearGradient(len*0.16,h*0.05,-len*0.16,h*0.85);
@@ -284,6 +299,133 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
      c.quadraticCurveTo(len*0.02-pf*len*0.03,h*(0.38+pf*0.10)+flapL,
        -len*0.05-pf*len*0.04,h*(0.62+pf*0.07)+flapL);c.stroke();}
  }
+ // per-species signatures: silhouette first, so logbook/map icons differ
+ c.save();if(opts.shadow)c.globalAlpha=0.45;
+ (function(){var id=sp.id;
+  if(id===0){c.fillStyle=hsl(48,100,80,0.9); // sprite sparkle row
+    for(var i0=0;i0<5;i0++){c.beginPath();c.arc(len*0.30-i0*len*0.15,-h*0.05,len*0.020,0,7);c.fill();}}
+  else if(id===1){c.fillStyle=hsl(28,85,42,0.95); // perch spiny dorsal
+    for(var i1=0;i1<6;i1++){var x1=len*0.26-i1*len*0.10;
+      c.beginPath();c.moveTo(x1,-h*0.38);c.lineTo(x1-len*0.03,-h*0.72);c.lineTo(x1-len*0.07,-h*0.36);c.closePath();c.fill();}}
+  else if(id===2){ // guppy fan tail, translucent with rays
+    c.fillStyle=hsl(48,95,66,0.55);c.beginPath();
+    c.moveTo(-len*0.34,wag*0.4);
+    c.quadraticCurveTo(-len*0.78,-h*0.85+wag,-len*0.82,wag);
+    c.quadraticCurveTo(-len*0.78,h*0.85+wag,-len*0.34,wag*0.4);c.closePath();c.fill();
+    c.strokeStyle=hsl(36,95,72,0.8);c.lineWidth=Math.max(1,len*0.008);
+    for(var i2=-2;i2<=2;i2++){c.beginPath();c.moveTo(-len*0.36,wag*0.4);
+      c.lineTo(-len*0.80,i2*h*0.34+wag);c.stroke();}
+    c.fillStyle='#fff3c9';c.beginPath();c.arc(len*0.18,-h*0.28,len*0.035,0,7);c.fill();}
+  else if(id===3){ // mudskipper eye bumps on stalks
+    c.fillStyle=hsl(95,60,44,0.95);
+    [[0.36,-0.46],[0.25,-0.52]].forEach(function(e3){
+      c.beginPath();c.arc(len*e3[0],h*e3[1],len*0.045,0,7);c.fill();
+      c.fillStyle='#0a1a10';c.beginPath();c.arc(len*e3[0]+len*0.015,h*e3[1]-len*0.01,len*0.020,0,7);c.fill();
+      c.fillStyle=hsl(95,60,44,0.95);});}
+  else if(id===4){ // glass eel: visible spine through glass
+    c.fillStyle='rgba(230,255,250,0.85)';
+    for(var i4=0;i4<8;i4++){c.beginPath();
+      c.arc(len*0.34-i4*len*0.10,Math.sin(t*3.6-i4*0.55)*h*0.16,len*0.016,0,7);c.fill();}
+    c.strokeStyle='rgba(220,255,248,0.7)';c.lineWidth=Math.max(1.2,len*0.010);c.beginPath();
+    c.moveTo(len*0.42,-h*0.20);c.quadraticCurveTo(0,-h*0.34,-len*0.40,-h*0.06);c.stroke();}
+  else if(id===5){ // kelp pike: kelp stripes + needle teeth
+    c.strokeStyle=hsl(130,70,30,0.75);c.lineWidth=Math.max(1.6,len*0.022);c.lineCap='round';
+    for(var i5=0;i5<4;i5++){var x5=len*0.18-i5*len*0.16;c.beginPath();
+      c.moveTo(x5,-h*0.34);c.quadraticCurveTo(x5-len*0.03,0,x5,h*0.34);c.stroke();}
+    c.fillStyle='rgba(245,250,255,0.95)';
+    for(var t5=0;t5<4;t5++){var tx5=len*0.60-t5*len*0.045;
+      c.beginPath();c.moveTo(tx5,h*0.02);c.lineTo(tx5-len*0.012,h*0.16);c.lineTo(tx5-len*0.024,h*0.02);c.closePath();c.fill();}}
+  else if(id===6){c.fillStyle='rgba(255,250,235,0.75)'; // koi pale patches
+    [[0.16,-0.14,0.10],[-0.08,0.10,0.12],[-0.26,-0.08,0.08]].forEach(function(p6){
+      c.beginPath();c.ellipse(len*p6[0],h*p6[1],len*p6[2],h*p6[2]*1.5,0.4,0,7);c.fill();});}
+  else if(id===7){c.fillStyle=hsl(160,55,30,0.95); // thornback spine thorns
+    for(var i7=0;i7<5;i7++){var x7=len*0.30-i7*len*0.15;
+      c.beginPath();c.moveTo(x7-len*0.035,-h*0.10);c.lineTo(x7,-h*0.34);c.lineTo(x7+len*0.035,-h*0.10);c.closePath();c.fill();}}
+  else if(id===8){ // coin carp: stamped gold coins on the flank
+    for(var i8=0;i8<3;i8++){var x8=len*0.20-i8*len*0.20,y8=(i8%2?h*0.12:-h*0.10);
+      c.fillStyle=hsl(46,95,62,0.95);c.beginPath();c.arc(x8,y8,len*0.055,0,7);c.fill();
+      c.strokeStyle=hsl(36,90,38,0.95);c.lineWidth=Math.max(1.2,len*0.009);
+      c.beginPath();c.arc(x8,y8,len*0.038,0,7);c.stroke();
+      c.beginPath();c.moveTo(x8,y8-len*0.03);c.lineTo(x8,y8+len*0.03);c.stroke();}}
+  else if(id===9){ // ink squid: ink cloud trailing the mantle
+    for(var i9=0;i9<6;i9++){var r9=len*(0.05+i9*0.018);
+      c.fillStyle='rgba(38,16,64,'+(0.42-i9*0.05)+')';c.beginPath();
+      c.arc(-len*0.48-i9*len*0.07,Math.sin(i9*1.7+t)*h*0.14,r9,0,7);c.fill();}}
+  else if(id===10){ // ledger moray: ruled glyphs + grin teeth
+    c.strokeStyle=hsl(48,100,80,0.85);c.lineWidth=Math.max(1.2,len*0.008);
+    for(var i10=0;i10<5;i10++){var x10=len*0.26-i10*len*0.13;
+      c.beginPath();c.moveTo(x10,-h*0.16);c.lineTo(x10,h*0.16);
+      c.moveTo(x10-len*0.025,-h*0.06);c.lineTo(x10+len*0.025,-h*0.06);c.stroke();}
+    c.fillStyle='rgba(245,250,255,0.95)';
+    for(var t10=0;t10<4;t10++){var tx10=len*0.45-t10*len*0.035;
+      c.beginPath();c.moveTo(tx10,0);c.lineTo(tx10-len*0.010,h*0.14);c.lineTo(tx10-len*0.020,0);c.closePath();c.fill();}}
+  else if(id===11){ // brass grouper: thick lips + plate arcs
+    c.strokeStyle=hsl(36,90,58,0.95);c.lineWidth=Math.max(2,len*0.030);c.lineCap='round';
+    c.beginPath();c.arc(len*0.40,h*0.02,h*0.20,-1.2,1.2);c.stroke();
+    c.strokeStyle=hsl(44,85,66,0.7);c.lineWidth=Math.max(1.4,len*0.012);
+    for(var i11=0;i11<3;i11++){c.beginPath();
+      c.arc(len*0.12-i11*len*0.18,0,h*0.34,-1.1,1.1);c.stroke();}}
+  else if(id===12){ // moon tetra: neon stripe + crescent
+    c.strokeStyle=hsl(190,100,78,0.95);c.lineWidth=Math.max(1.8,len*0.024);c.lineCap='round';
+    c.beginPath();c.moveTo(len*0.42,-h*0.10);
+    c.quadraticCurveTo(0,-h*0.20,-len*0.40,-h*0.02);c.stroke();
+    c.strokeStyle=hsl(255,95,86,0.95);c.lineWidth=Math.max(1.6,len*0.016);
+    c.beginPath();c.arc(len*0.05,h*0.14,h*0.17,0.8,5.4);c.stroke();}
+  else if(id===14){ // coral queen: coral crown
+    c.strokeStyle=hsl(320,85,66,0.98);c.lineCap='round';
+    for(var i14=-2;i14<=2;i14++){c.lineWidth=Math.max(1.6,len*0.016);
+      c.beginPath();c.moveTo(len*0.30+i14*len*0.035,-h*0.36);
+      c.quadraticCurveTo(len*0.30+i14*len*0.07,-h*0.62,len*0.28+i14*len*0.10,-h*0.78);c.stroke();
+      c.fillStyle=hsl(330,95,80,0.98);c.beginPath();
+      c.arc(len*0.28+i14*len*0.10,-h*0.78,len*0.020,0,7);c.fill();}}
+  else if(id===15){ // tide serpent: crest spikes + horn
+    c.fillStyle=hsl(190,85,58,0.75);
+    for(var i15=0;i15<6;i15++){var x15=len*0.32-i15*len*0.12;
+      c.beginPath();c.moveTo(x15,-h*0.28);c.lineTo(x15-len*0.035,-h*0.50);c.lineTo(x15-len*0.085,-h*0.26);c.closePath();c.fill();}
+    c.strokeStyle=hsl(48,95,76,0.95);c.lineWidth=Math.max(1.6,len*0.014);c.lineCap='round';
+    c.beginPath();c.moveTo(len*0.38,-h*0.30);
+    c.quadraticCurveTo(len*0.52,-h*0.62,len*0.62,-h*0.58);c.stroke();}
+  else if(id===17){ // obsidian tuna: black back + sickle fin
+    c.fillStyle='rgba(8,12,30,0.55)';c.beginPath();
+    c.moveTo(len*0.44,-h*0.10);c.quadraticCurveTo(0,-h*0.58,-len*0.36,-h*0.08);
+    c.quadraticCurveTo(0,-h*0.20,len*0.44,-h*0.10);c.closePath();c.fill();
+    c.fillStyle=hsl(225,80,40,0.95);c.beginPath();
+    c.moveTo(len*0.10,h*0.12);c.quadraticCurveTo(-len*0.10,h*0.72,-len*0.34,h*0.86);
+    c.quadraticCurveTo(-len*0.12,h*0.40,len*0.02,h*0.24);c.closePath();c.fill();}
+  else if(id===18){ // ghost sturgeon: diamond scutes + barbels
+    c.fillStyle='rgba(225,242,248,0.9)';
+    for(var i18=0;i18<6;i18++){var x18=len*0.28-i18*len*0.12;
+      c.beginPath();c.moveTo(x18,-h*0.20);c.lineTo(x18+len*0.035,0);
+      c.lineTo(x18,h*0.20);c.lineTo(x18-len*0.035,0);c.closePath();c.fill();}
+    c.strokeStyle='rgba(225,242,248,0.9)';c.lineWidth=Math.max(1.2,len*0.009);c.lineCap='round';
+    [1,-1].forEach(function(sg){c.beginPath();c.moveTo(len*0.42,sg*h*0.10);
+      c.quadraticCurveTo(len*0.56,sg*h*0.30,len*0.64,sg*h*0.22);c.stroke();});}
+  else if(id===19){ // starfall ray: stars on the wings
+    c.fillStyle=hsl(48,100,84,0.95);
+    [[0.18,-0.34],[-0.05,-0.48],[0.18,0.34],[-0.05,0.48],[-0.24,0]].forEach(function(p19){
+      var sx=len*p19[0],sy=h*p19[1],sr=len*0.028;
+      c.beginPath();for(var a19=0;a19<8;a19++){var rr19=a19%2?sr*0.42:sr;
+        var an19=a19*Math.PI/4;c.lineTo(sx+Math.cos(an19)*rr19,sy+Math.sin(an19)*rr19);}
+      c.closePath();c.fill();});}
+  else if(id===20){ // void koi: swirl on the flank
+    c.strokeStyle=hsl(300,90,80,0.9);c.lineWidth=Math.max(1.6,len*0.014);c.lineCap='round';
+    c.beginPath();for(var a20=0;a20<=12;a20++){var u20=a20/12,an20=u20*9.4;
+      var px20=len*0.02+Math.cos(an20)*len*0.11*u20,py20=Math.sin(an20)*h*0.30*u20;
+      if(a20===0)c.moveTo(px20,py20);else c.lineTo(px20,py20);}c.stroke();}
+  else if(id===21){ // crown leviathan: gold crown spikes
+    c.fillStyle=hsl(46,98,62,0.98);
+    for(var i21=0;i21<4;i21++){var x21=len*0.40-i21*len*0.075;
+      c.beginPath();c.moveTo(x21,-h*0.30);c.lineTo(x21-len*0.028,-h*0.72);
+      c.lineTo(x21-len*0.056,-h*0.30);c.closePath();c.fill();}
+    c.fillRect(len*0.16,-h*0.34,len*0.27,h*0.09);}
+  else if(id===22){ // eclipse eel: eclipsed disc on the flank
+    c.fillStyle='rgba(10,8,34,0.92)';c.beginPath();c.arc(len*0.05,0,h*0.30,0,7);c.fill();
+    c.strokeStyle=hsl(48,100,80,0.95);c.lineWidth=Math.max(1.8,len*0.014);
+    c.beginPath();c.arc(len*0.05,0,h*0.30,0,7);c.stroke();
+    c.strokeStyle=hsl(48,100,84,0.5);c.lineWidth=Math.max(1.2,len*0.008);
+    c.beginPath();c.ellipse(len*0.05,0,h*0.52,h*0.13,-0.25,0,7);c.stroke();}
+ })();
+ c.restore();
  // gill plate, eye, jaw
  c.strokeStyle='rgba(4,20,34,0.5)';c.lineWidth=Math.max(1.6,len*0.012);c.beginPath();
  c.arc(len*0.24,0,h*0.36,-1.15,1.15);c.stroke();
@@ -677,6 +819,11 @@ function drawLine(c,tip,fx,fy,tension,t,opts){
  c.moveTo(tip.x,tip.y);c.quadraticCurveTo(mx,my,fx,fy);c.stroke();
  if(tension>78){c.strokeStyle='rgba(255,92,66,'+(0.4+0.3*Math.sin(t*14))+')';c.lineWidth=3.6;
   c.beginPath();c.moveTo(tip.x,tip.y);c.quadraticCurveTo(mx,my,fx,fy);c.stroke();}
+ if(opts&&opts.surgeSoon){ // energy running down the line before the surge
+  c.strokeStyle='rgba(255,176,78,0.9)';c.lineWidth=3.4;c.setLineDash([16,20]);
+  c.lineDashOffset=(opts.reduced?0:-t*160);
+  c.beginPath();c.moveTo(tip.x,tip.y);c.quadraticCurveTo(mx,my,fx,fy);c.stroke();
+  c.setLineDash([]);c.lineDashOffset=0;}
  // hook at the mouth: shank, bend, barb, glint
  c.strokeStyle='#eef6fc';c.lineWidth=3;c.lineCap='round';c.beginPath();
  c.moveTo(fx,fy-12);c.lineTo(fx,fy+2);

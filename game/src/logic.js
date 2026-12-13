@@ -131,7 +131,7 @@ function newGame(seed){
   baits:{worm:6,shrimp:2,glow:2,fruit:1,meat:1,midge:0,honey:0,minnow:0,leech:0,moon:0},
   rods:{harbor:true},rod:'harbor',gear:{},hold:[],log:{},records:{},
   contracts:[],market:{},caught:0,snapped:0,escaped:0,bestCombo:0,won:false,ended:false,
-  phase:'spot',fight:null,lastCatch:null,dayEarned:0,freePlay:false,freeEarned:0,tutorial:0};
+  phase:'spot',fight:null,lastCatch:null,dayEarned:0,daySales:[],freePlay:false,freeEarned:0,tutorial:0};
 }
 // Progressive teaching: one mechanic at a time, in play order.
 // 0 pick a spot -> 1 bait+depth -> 2 strike on ! -> 3 sweet zone ->
@@ -182,7 +182,7 @@ function rollContracts(g){
   g.contracts.push({species:s.id,need:1+Math.floor(rng(g)*2),have:0,bonus:Math.round(s.base*(s.wLo+s.wHi)/2*1.6)});}
  return g.contracts;
 }
-function startDay(g){g.cast=0;g.dayEarned=0;rollMarket(g);rollContracts(g);g.phase='spot';
+function startDay(g){g.cast=0;g.dayEarned=0;g.daySales=[];rollMarket(g);rollContracts(g);g.phase='spot';
  // harbor kindness: never softlock a broke, baitless angler
  var totalBaits=BAITS.reduce(function(a,b){return a+(g.baits[b.id]||0);},0);
  if(totalBaits===0&&g.gold<BAITS[0].cost&&!g.hold.length)g.baits.worm+=3;
@@ -341,13 +341,29 @@ function sellEntry(g,idx){
  if(!Number.isInteger(idx)||idx<0||idx>=g.hold.length)return null;
  var e=g.hold.splice(idx,1)[0];
  var price=Math.round(e.value*(g.market[e.species]||1)*(g.gear.ledger?1.15:1));
- g.gold+=price;if(!g.freePlay){g.earned+=price;g.dayEarned+=price;}else g.freeEarned=(g.freeEarned||0)+price;
+ var bonus=0;
  for(var i=0;i<g.contracts.length;i++){var c=g.contracts[i];
    if(c.species===e.species&&c.have<c.need){c.have++;
-     if(c.have>=c.need&&!c.paid){c.paid=true;g.gold+=c.bonus;
-       if(!g.freePlay){g.earned+=c.bonus;g.dayEarned+=c.bonus;}else g.freeEarned=(g.freeEarned||0)+c.bonus;price+=c.bonus;}
+     if(c.have>=c.need&&!c.paid){c.paid=true;bonus=c.bonus;}
      break;}}
- return price;
+ var total=price+bonus;
+ g.gold+=total;
+ if(!g.freePlay){g.earned+=total;g.dayEarned+=total;}else g.freeEarned=(g.freeEarned||0)+total;
+ // the day ledger: every sale is a stamped line in the book, so the
+ // market can show what the day was worth entry by entry
+ if(!Array.isArray(g.daySales))g.daySales=[];
+ g.daySales.push({species:e.species,weight:e.weight,price:total,bonus:bonus,
+   margin:clamp(Math.floor(e.margin)||0,0,MARGIN_MAX),day:g.day});
+ if(g.daySales.length>60)g.daySales=g.daySales.slice(-60);
+ return total;
+}
+// Day-ledger view for the market strip: stamped entries + any remainder
+// (old saves / capped history) so entries always add up to the day total.
+function dayLedger(g){
+ var entries=Array.isArray(g.daySales)?g.daySales:[];
+ var sum=entries.reduce(function(a,e){return a+(e.price||0);},0);
+ var total=g.freePlay?sum:(g.dayEarned||0);
+ return {entries:entries,sum:sum,total:total,remainder:Math.max(0,total-sum)};
 }
 function sellAll(g){var t=0;while(g.hold.length)t+=sellEntry(g,0);return t;}
 function buyBait(g,id){var b=baitById(id);
@@ -400,6 +416,18 @@ function sanitize(raw){
   g.caught=clamp(Math.floor(raw.caught)||0,0,99999);g.snapped=clamp(Math.floor(raw.snapped)||0,0,9999);
   g.escaped=clamp(Math.floor(raw.escaped)||0,0,9999);g.bestCombo=clamp(Math.floor(raw.bestCombo)||0,0,999);
   g.ended=!!raw.ended;g.dayEarned=clamp(Math.floor(raw.dayEarned)||0,0,g.freePlay?999999:g.earned);
+  g.daySales=Array.isArray(raw.daySales)?raw.daySales.filter(function(e){
+    return e&&isSpecies(e.species)&&Number.isFinite(e.weight)&&Number.isFinite(e.price)&&
+      Math.floor(e.day)===g.day;}).slice(-30).map(function(e){var sp=SPECIES[e.species];
+    var wt=clamp(e.weight,0.1,sp.wHi*1.16);
+    var pr=clamp(Math.round(e.price),0,Math.ceil(sp.base*wt*6)+5000);
+    return{species:e.species,weight:wt,price:pr,
+     bonus:Math.min(pr,clamp(Math.round(e.bonus)||0,0,99999)),
+     margin:clamp(Math.floor(e.margin)||0,0,MARGIN_MAX),day:g.day};}):[];
+  // forged entries can never out-sum what the day actually earned
+  var salesCap=g.freePlay?g.freeEarned:g.dayEarned;
+  while(g.daySales.length&&g.daySales.reduce(function(a,e){return a+e.price;},0)>salesCap)
+    g.daySales.shift();
   g.market={};if(raw.market)for(var i=0;i<SPECIES.length;i++)g.market[i]=clamp(Number(raw.market[i])||1,0.7,1.5);
   g.contracts=Array.isArray(raw.contracts)?raw.contracts.filter(function(c){return c&&isSpecies(c.species);}).slice(0,3)
     .map(function(c){var need=clamp(Math.floor(c.need)||1,1,9),have=clamp(Math.floor(c.have)||0,0,need);
@@ -447,7 +475,7 @@ var api={mulberry:mulberry,clamp:clamp,TIDES:TIDES,SPOTS:SPOTS,SPECIES:SPECIES,R
  sweetZone:sweetZone,reelPower:reelPower,spotUnlocked:spotUnlocked,rollMarket:rollMarket,
  rollContracts:rollContracts,startDay:startDay,pickFish:pickFish,makeCatch:makeCatch,
  valueOf:valueOf,startFight:startFight,telegraph:telegraph,stepFight:stepFight,
- landCatch:landCatch,endCast:endCast,sellEntry:sellEntry,sellAll:sellAll,buyBait:buyBait,
+ landCatch:landCatch,endCast:endCast,sellEntry:sellEntry,sellAll:sellAll,dayLedger:dayLedger,buyBait:buyBait,
  buyGear:buyGear,nextDay:nextDay,grade:grade,sanitize:sanitize};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.TideLogic=api;
