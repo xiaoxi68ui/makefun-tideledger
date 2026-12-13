@@ -394,7 +394,7 @@ function drawScene(c,W,H,spot,t,opts){
    c.ellipse(fx2,horizon+Math.sin(fx2*0.021+t*2.1)*3.1,2+rndF()*5,1.2,0,0,7);c.fill();}
  c.globalAlpha=1;
  // depth bands + labels
- var maxD=spot.depth[1]+16;
+ var maxD=(opts&&opts.maxD)||spot.depth[1]+16;
  c.font='700 12px "Segoe UI",system-ui,sans-serif';c.textAlign='right';
  for(var d=10;d<=maxD;d+=10){var yy=horizon+(H-horizon-46)*(d/maxD);
   c.strokeStyle='rgba(160,220,255,0.09)';c.lineWidth=1;c.beginPath();c.moveTo(0,yy);c.lineTo(W,yy);c.stroke();
@@ -447,7 +447,7 @@ function drawScene(c,W,H,spot,t,opts){
 function depthY(scene,H,depth){return scene.horizon+(H-scene.horizon-46)*(depth/scene.maxD);}
 
 // ---- boat + angler: the ledger keeper, rod bends with tension ----
-function drawBoat(c,x,y,t,tension,casting){
+function drawBoat(c,x,y,t,tension,casting,rodHue){
  var bob=Math.sin(t*1.55)*3,roll=Math.sin(t*1.25)*0.014;
  // reflection + lantern pool on the water
  c.save();c.translate(x,y+bob+52);
@@ -563,9 +563,9 @@ function drawBoat(c,x,y,t,tension,casting){
  var gripX=66,gripY=-46;
  c.strokeStyle='#4a2c14';c.lineWidth=5.5;c.lineCap='round';c.beginPath();
  c.moveTo(gripX-14,gripY+9);c.lineTo(gripX+16,gripY-13);c.stroke(); // cork grip
- c.strokeStyle='#6e451c';c.lineWidth=4.2;c.beginPath();
+ c.strokeStyle=rodHue==null?'#6e451c':'hsl('+rodHue+',70%,42%)';c.lineWidth=4.2;c.beginPath();
  c.moveTo(gripX,gripY);c.quadraticCurveTo(126,-126+bend*44,tipX,tipY);c.stroke();
- c.strokeStyle='rgba(255,238,205,0.8)';c.lineWidth=1.4;c.beginPath();
+ c.strokeStyle=rodHue==null?'rgba(255,238,205,0.8)':'hsla('+rodHue+',95%,78%,0.9)';c.lineWidth=1.4;c.beginPath();
  c.moveTo(gripX+3,gripY-4);c.quadraticCurveTo(128,-129+bend*44,tipX,tipY);c.stroke();
  c.strokeStyle='#d8dee8';c.lineWidth=1.6;
  [0.34,0.58,0.82].forEach(function(u){
