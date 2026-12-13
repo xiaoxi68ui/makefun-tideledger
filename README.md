@@ -40,8 +40,12 @@ the fight screen, so a catch is a number you grow, not a dice roll you watch.
   widen the perfect window 30%, Honeycomb gilds value +12% but bites slow,
   Iron Minnows multiply bite weight ×1.8 per rarity tier and land 15%
   heavier fish, Void Leeches drag fish 10m deeper and halve feints — and
-  several baits **calm a specific temper** (Glow Moth → COIL, Ember Midge →
-  INK-JET, Iron Minnow → LUNGE, Moon Pearl → MOONFALL) to 75% surge power.
+  every temper has a **counter bait** that calms it to 75% surge power
+  (Salt Meat → STEADY, Moonfruit → GLIDE, Glow Moth → COIL, Ember Midge →
+  INK-JET, Iron Minnow → LUNGE, Void Leech → DART, Moon Pearl → MOONFALL),
+  and the fight screen names the counter while the fish is on. Bait prices
+  (10g worms to a 300g Moon Pearl) are a real line in the ledger, not a
+  rounding error.
   The **7 rods change the fight**: Willow Flex widens the sweet zone to
   40–85 and softens surges, Brass Winch reels 15% faster through a narrower
   zone, Tempest builds combo 35% faster, Moonbone stamps margin notes at
@@ -56,7 +60,9 @@ the fight screen, so a catch is a number you grow, not a dice roll you watch.
   **Moon Leviathan** from the Lantern Abyss, which answers only Moon Pearl
   bait.
 - A 24-species logbook with records, a final ledger grade (S–E), margin stamps,
-  mid-fight save/resume (refreshing never skips a fight), and a fully procedural
+  mid-fight save/resume (refreshing never skips a fight), free fishing after
+  the final ledger that keeps unlocking baits/rods/spots without rewriting
+  the sealed grade, and a fully procedural
   WebAudio harbor score — layered pads, pentatonic plucks, a distant
   lighthouse bell, and a heartbeat when the line strains. No audio files,
   no image files, no libraries, no network requests: every fish, wave, kelp
