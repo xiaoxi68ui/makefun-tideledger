@@ -75,8 +75,12 @@ too), **1–6** spots, **1–9,0** baits, **↑↓** or mouse for target depth,
 **M** market, **L** logbook, **H** help.
 A six-step tutorial teaches one mechanic at a time (spot, bait, hook,
 sweet zone, surge release, counter bait) — skippable in the coach bar,
-resettable in HELP. The market is a harbor stall: rod rows show exactly
-what changes versus the rod in hand before you equip or buy.
+resettable in HELP. The market is a harbor stall under a stamped day
+ledger: every sale is written into the book as an entry (species, weight,
+price, contract bonus) and the entries sum to the day total, so what the
+day was worth is always readable at a glance. Rod rows show exactly what
+changes versus the rod in hand before you equip or buy, and the spot map
+carries a 0–120m depth ruler with the selected water lit as a band.
 
 ## How it is built
 
