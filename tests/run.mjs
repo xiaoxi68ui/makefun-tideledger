@@ -266,7 +266,7 @@ for (let run = 0; run < 60; run++) {
   const files = ['game/index.html', 'game/src/logic.js', 'game/src/main.js', 'game/src/render.js', 'game/src/audio.js', 'README.md'];
   for (const f of files) {
     let text = ''; try { text = readFileSync(join(root, f), 'utf8'); } catch (e) { continue; }
-    ok(!/[㐀-鿿豈-﫿]/.test(text), 'no CJK in ' + f);
+    ok(!/[\u3400-\u9fff\uf900-\ufaff]/.test(text), 'no CJK in ' + f);
     ok(!/https?:\/\//.test(text.replace(/make\.fun/g, '')) || f === 'README.md', 'no network refs in ' + f);
   }
   const html = readFileSync(join(root, 'game/index.html'), 'utf8');
@@ -638,6 +638,135 @@ for (let run = 0; run < 60; run++) {
   ok(costs.every((v, i) => i === 0 || v > costs[i - 1]), 'bait costs strictly rise');
   ok(L.baitById('worm').cost >= 10 && L.baitById('moon').cost >= 250,
     'bait prices meaningful (worm>=10g, moon>=250g)');
+}
+
+
+// --- 04:30 polish regressions: tutorial, save hardening, fight edges ---
+{
+  // progressive teaching advances one step at a time, in order
+  const tg = L.newGame(77); L.startDay(tg);
+  eq(tg.tutorial, 0, 'tutorial starts at spot step');
+  eq(L.advanceTutorial(tg, 2), false, 'tutorial cannot skip ahead');
+  eq(tg.tutorial, 0, 'tutorial unchanged after out-of-order advance');
+  for (let i = 0; i < 6; i++) ok(L.advanceTutorial(tg, i), 'tutorial step ' + i + ' advances');
+  eq(tg.tutorial, 6, 'tutorial done after counter-bait step');
+  eq(L.advanceTutorial(tg, 6), false, 'tutorial stays done');
+  eq(L.sanitize(JSON.parse(JSON.stringify(tg))).tutorial, 6, 'tutorial done persists in save');
+  tg.tutorial = 0; // reset (help button) round-trips too
+  eq(L.sanitize(JSON.parse(JSON.stringify(tg))).tutorial, 0, 'tutorial reset persists in save');
+  eq(L.sanitize({ seed: 1, tutorial: 99 }).tutorial, 6, 'forged tutorial clamped to done');
+  eq(L.sanitize({ seed: 1, tutorial: -4 }).tutorial, 0, 'negative tutorial clamped to start');
+
+  // forged saves: gear tiers, hold value, records, contracts, boss flag
+  const fg = L.sanitize({ seed: 1, earned: 0, gear: { line3: true, reel3: true, lantern: true } });
+  ok(!fg.gear.line3 && !fg.gear.reel3 && fg.gear.lantern, 'forged gear tiers stripped, plain gear kept');
+  const fh = L.sanitize({ seed: 1, earned: 99999, hold: [{ species: 0, weight: 99, value: 99999, combo: 0, margin: 0, day: 1 }],
+    records: { 0: 99 }, contracts: [{ species: 1, need: 1, have: 9, bonus: 500, paid: false }] });
+  ok(fh.hold[0].weight <= L.SPECIES[0].wHi * 1.16 + 0.001, 'forged hold weight capped by species');
+  ok(fh.hold[0].value <= Math.ceil(L.SPECIES[0].base * fh.hold[0].weight * 4.2), 'forged hold value capped by species worth');
+  ok(fh.records[0] <= L.SPECIES[0].wHi * 1.16 + 0.001, 'forged record capped by species');
+  ok(fh.contracts[0].have === 1 && fh.contracts[0].paid, 'fulfilled contract cannot pay twice');
+  eq(L.sanitize({ seed: 1, won: true }).won, false, 'boss flag without boss in log stripped');
+  eq(L.sanitize({ seed: 1, won: true, log: { 23: 1 } }).won, true, 'boss flag with log entry kept');
+  eq(L.sanitize({ seed: 1, freePlay: false, freeEarned: 999999 }).freeEarned, 0,
+    'freeEarned zeroed when not in free play (no later unlock farm)');
+  ok(L.sanitize({ seed: 1, earned: 100, dayEarned: 99999 }).dayEarned <= 100,
+    'dayEarned cannot exceed lifetime earned');
+  const fm = L.sanitize({ seed: 1, market: { 0: 99, 1: 0.01 } });
+  ok(fm.market[0] <= 1.5 && fm.market[1] >= 0.7, 'forged market prices clamped to rolled range');
+  eq(L.sanitize({ seed: 1, cast: 8, phase: 'spot' }).phase, 'market',
+    'casts exhausted on spot screen resumes at market, not a dead CAST HERE');
+
+  // refresh must not dodge a terminal fight state saved mid-frame
+  function terminalSave(patch) {
+    const g = L.newGame(9); g.earned = 99999; L.startDay(g);
+    const f = L.startFight(g, { species: 13, weight: 8, depth: 40, bait: 'worm' }, false);
+    Object.assign(f, patch);
+    return L.sanitize(JSON.parse(JSON.stringify(g)));
+  }
+  const esc = terminalSave({ hook: 0, tension: 10, surgeIn: 5 });
+  ok(esc.fight && esc.fight.hook === 0, 'hook 0 survives save (no escape dodge)');
+  L.stepFight(esc, 1 / 60, false); eq(esc.fight.state, 'escaped', 'resumed hook-0 fight escapes');
+  const snp = terminalSave({ tension: 130, surgeIn: 5 });
+  ok(snp.fight.tension >= 100, 'over-limit tension survives save (no snap dodge)');
+  L.stepFight(snp, 1 / 60, true); eq(snp.fight.state, 'snapped', 'resumed over-limit fight snaps');
+  const cau = terminalSave({ stamina: 0, surgeIn: 5 });
+  eq(cau.fight.stamina, 0, 'stamina 0 survives save');
+  L.stepFight(cau, 1 / 60, false); eq(cau.fight.state, 'caught', 'resumed stamina-0 fight is caught');
+  const sur = terminalSave({ surgeIn: 0, surgeT: 0 });
+  eq(sur.fight.surgeIn, 0, 'imminent surge not delayed by refresh');
+  const over = terminalSave({ stamina: 9999, maxStamina: 100 });
+  eq(over.fight.stamina, 100, 'stamina clamped to maxStamina');
+
+  // fight step edges: bad dt is a no-op, huge dt is clamped
+  const dg = L.newGame(3); L.startDay(dg);
+  const df = L.startFight(dg, { species: 5, weight: 3, depth: 24 }, false);
+  const t0 = df.tension;
+  eq(L.stepFight(dg, NaN, true).length, 0, 'NaN dt no-op');
+  eq(L.stepFight(dg, 0, true).length, 0, 'zero dt no-op');
+  eq(L.stepFight(dg, -1, true).length, 0, 'negative dt no-op');
+  eq(df.tension, t0, 'bad dt leaves tension untouched');
+  L.stepFight(dg, 60, true);
+  ok(Number.isFinite(df.tension) && df.tension < 100, 'huge dt clamped, no instant snap');
+  const nf = L.startFight(dg, { species: 5, weight: NaN, depth: NaN }, false);
+  ok(Number.isFinite(nf.stamina) && Number.isFinite(nf.depth), 'NaN fish cannot softlock a fight');
+
+  // margin notes: only a clean released ride stamps one
+  function surgeRide(reeling, tension) {
+    const g = L.newGame(11); g.gear = { line2: true }; L.startDay(g);
+    const f = L.startFight(g, { species: 13, weight: 8, depth: 40, bait: 'worm' }, false);
+    f.surgeIn = 0.001;
+    for (let i = 0; i < 240 && f.state === 'fight'; i++) {
+      f.tension = tension; L.stepFight(g, 1 / 60, reeling);
+      if (f.margin > 0) break;
+      if (i > 30 && f.surgeT <= 0) break;
+    }
+    return f.margin;
+  }
+  eq(surgeRide(false, 60), 1, 'clean released surge ride stamps a margin note');
+  eq(surgeRide(true, 60), 0, 'reeling through a surge stamps nothing');
+  eq(surgeRide(false, 95), 0, 'riding above the sweet zone stamps nothing');
+
+  // no rod swaps mid-fight; the fight keeps its snapshot
+  const rg = L.newGame(13); rg.earned = 99999; rg.gold = 99999;
+  rg.rods = { harbor: true, willow: true }; L.startDay(rg);
+  L.startFight(rg, { species: 13, weight: 8, depth: 40, bait: 'worm', rod: 'harbor' }, false);
+  eq(L.equipRod(rg, 'willow'), false, 'cannot equip a rod mid-fight');
+  eq(L.buyRod(rg, 'brass'), false, 'cannot buy+equip a rod mid-fight');
+  eq(rg.rod, 'harbor', 'rod unchanged mid-fight');
+  rg.fight = null;
+  ok(L.equipRod(rg, 'willow') && rg.rod === 'willow', 'rod equip works again after the fight');
+
+  // market: insufficient gold changes nothing
+  const poor2 = L.newGame(15); poor2.gold = 5; poor2.earned = 99999; L.startDay(poor2);
+  const wormBefore = poor2.baits.worm;
+  eq(L.buyBait(poor2, 'worm'), false, 'bait buy refused when broke');
+  eq(poor2.gold, 5, 'gold untouched by refused bait buy');
+  eq(poor2.baits.worm, wormBefore, 'stock untouched by refused bait buy');
+  eq(L.buyRod(poor2, 'willow'), false, 'rod buy refused when broke');
+  eq(L.buyGear(poor2, 'line2'), false, 'gear buy refused when broke');
+  eq(poor2.gold, 5, 'gold untouched by refused rod/gear buys');
+
+  // sell index must be an integer
+  const sg2 = L.newGame(17); L.startDay(sg2);
+  sg2.hold.push({ species: 1, weight: 1, value: 100, combo: 0, perfect: false, day: 1 });
+  eq(L.sellEntry(sg2, 0.5), null, 'fractional sell index rejected');
+  eq(sg2.hold.length, 1, 'hold intact after fractional sell');
+
+  // settle ledger math: the boss screenshot arithmetic is exact
+  const bg = L.newGame(19); bg.day = 7; bg.cast = 7; L.startDay(bg); bg.cast = 7;
+  eq(L.tideAt(bg).id, 'flow', 'settle staging tide is FLOW x1.10');
+  eq(L.valueOf(bg, { species: 23, weight: 44.6, bait: 'moon', rod: 'moonbone' }, 21, true, 3).total,
+    18539, 'boss ledger 180x44.6x1.10x1.42x1.12x1.32 = 18539g');
+
+  // day rollover + free play after day 7
+  const dg7 = L.newGame(21); dg7.day = 7; L.startDay(dg7);
+  L.nextDay(dg7); ok(dg7.ended && dg7.phase === 'end', 'day 7 rollover ends the voyage');
+  dg7.ended = false; dg7.freePlay = true; dg7.cast = 0;
+  dg7.hold.push({ species: 1, weight: 1, value: 100, combo: 0, perfect: false, day: 7 });
+  const earnedBefore = dg7.earned;
+  ok(L.sellEntry(dg7, 0) > 0 && dg7.earned === earnedBefore && dg7.freeEarned > 0,
+    'free fishing after day 7 pays freeEarned only');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');
