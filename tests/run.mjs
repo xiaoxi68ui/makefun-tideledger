@@ -13,7 +13,8 @@ function eq(a, b, name) { ok(a === b, name + ' (' + a + ' !== ' + b + ')'); }
 // --- content scale (title numbers must match) ---
 eq(L.SPECIES.length, 24, '24 species');
 eq(L.SPOTS.length, 6, '6 spots');
-eq(L.BAITS.length, 5, '5 baits');
+eq(L.BAITS.length, 10, '10 baits');
+eq(L.RODS.length, 7, '7 rods');
 eq(L.GEAR.length, 12, '12 gear');
 eq(L.DAYS, 7, '7 days');
 ok(L.SPECIES.every(s => L.SPOTS[s.spot] && s.dHi > s.dLo && s.wHi > s.wLo && s.base > 0), 'species sane');
@@ -95,7 +96,7 @@ for (const sp of L.SPECIES) {
   ok(L.reelPower({ gear: { reel2: true, reel3: true } }) > 1.5, 'reels add pull');
   eq(L.sweetZone({ gear: { charm: true } }).join('-'), '40-85', 'charm widens sweet zone');
   eq(L.castsToday({ gear: { boat: true } }), 10, 'deep keel +2 casts');
-  const g = L.newGame(11); g.gold = 500000; L.startDay(g);
+  const g = L.newGame(11); g.gold = 500000; g.earned = 999999; L.startDay(g);
   for (const it of L.GEAR) ok(L.buyGear(g, it.id), 'buy gear ' + it.id);
   ok(!L.buyGear(g, 'line2'), 'no double-buy gear');
   for (const b of L.BAITS) { const before = g.baits[b.id]; ok(L.buyBait(g, b.id) && g.baits[b.id] === before + 1, 'buy bait ' + b.id); }
@@ -125,9 +126,9 @@ for (let run = 0; run < 60; run++) {
       const depth = Math.round((spot.depth[0] + spot.depth[1]) / 2);
       const bait = L.BAITS.find(b => g.baits[b.id] > 0 && b.id !== 'moon') || L.BAITS[0];
       if (g.baits[bait.id] > 0) g.baits[bait.id]--;
-      const sp = L.pickFish(g, depth, bait.tag);
+      const sp = L.pickFish(g, depth, bait.id);
       if (sp) {
-        L.startFight(g, L.makeCatch(g, sp, depth), L.rng(g) < 0.4);
+        L.startFight(g, L.makeCatch(g, sp, depth, bait.id), L.rng(g) < 0.4);
         const st = fightBot(g, 'smart');
         if (st === 'caught') L.landCatch(g); else g.fight = null;
       }
@@ -135,7 +136,9 @@ for (let run = 0; run < 60; run++) {
     }
     L.sellAll(g);
     // spend: baits first, then cheapest gear
-    for (const b of L.BAITS) while (g.baits[b.id] < 4 && g.gold > b.cost + 40) L.buyBait(g, b.id);
+    for (const b of L.BAITS) while (g.baits[b.id] < 4 && g.gold > b.cost + 40) { if (!L.buyBait(g, b.id)) break; }
+    const rod = L.RODS.filter(r => !g.rods[r.id] && L.rodUnlocked(g, r)).sort((a, b) => a.cost - b.cost)[0];
+    if (rod && g.gold > rod.cost + 200) L.buyRod(g, rod.id);
     const gear = L.GEAR.filter(it => !g.gear[it.id]).sort((a, b) => a.cost - b.cost)[0];
     if (gear) L.buyGear(g, gear.id);
     L.nextDay(g);
@@ -229,9 +232,9 @@ for (let run = 0; run < 60; run++) {
         const spot = L.SPOTS[g.spot], depth = Math.round((spot.depth[0] + spot.depth[1]) / 2);
         const bait = L.BAITS.find(b => g.baits[b.id] > 0 && b.id !== 'moon') || L.BAITS[0];
         if (g.baits[bait.id] > 0) g.baits[bait.id]--;
-        const sp = L.pickFish(g, depth, bait.tag);
+        const sp = L.pickFish(g, depth, bait.id);
         if (sp && L.rng(g) < 0.85) {
-          L.startFight(g, L.makeCatch(g, sp, depth), L.rng(g) < 0.3);
+          L.startFight(g, L.makeCatch(g, sp, depth, bait.id), L.rng(g) < 0.3);
           let st = 0;
           while (g.fight.state === 'fight' && st++ < 10800) {
             const f = g.fight;
@@ -242,7 +245,9 @@ for (let run = 0; run < 60; run++) {
         L.endCast(g);
       }
       L.sellAll(g);
-      for (const b of L.BAITS) while (g.baits[b.id] < 4 && g.gold > b.cost + 40) L.buyBait(g, b.id);
+      for (const b of L.BAITS) while (g.baits[b.id] < 4 && g.gold > b.cost + 40) { if (!L.buyBait(g, b.id)) break; }
+    const rod = L.RODS.filter(r => !g.rods[r.id] && L.rodUnlocked(g, r)).sort((a, b) => a.cost - b.cost)[0];
+    if (rod && g.gold > rod.cost + 200) L.buyRod(g, rod.id);
       const gear = L.GEAR.filter(it => !g.gear[it.id]).sort((a, b) => a.cost - b.cost)[0];
       if (gear) L.buyGear(g, gear.id);
       L.nextDay(g);
@@ -414,6 +419,171 @@ for (let run = 0; run < 60; run++) {
     if (i > 30 && mf.surgeT <= 0 && mf.surgeIn > 1) break;
   }
   eq(mf.margin, 0, 'reeling through a surge earns no margin, even in the sweet zone');
+}
+
+
+// --- 10 baits x 7 rods: every one has a distinct, verifiable effect ---
+{
+  const ids = new Set(L.BAITS.map(b => b.id));
+  eq(ids.size, 10, 'bait ids unique');
+  eq(new Set(L.RODS.map(r => r.id)).size, 7, 'rod ids unique');
+  ok(L.BAITS.every(b => b.desc && b.short && b.cost > 0), 'baits described + priced');
+  ok(L.RODS.every(r => r.desc && r.short), 'rods described');
+  // each bait differs from plain worm in at least one cast modifier
+  const g0 = L.newGame(1); L.startDay(g0);
+  const worm = L.castMods(g0, null); // neutral baseline
+  for (const b of L.BAITS) {
+    const m = L.castMods(g0, b.id);
+    const diff = ['biteSpeed','depthPull','rareMult','weightMult','surgeMult','valueMult',
+      'feintMult','perfectWin','hookMult','comboRate','staminaMult'].some(k => m[k] !== worm[k])
+      || m.calms !== worm.calms;
+    ok(diff, 'bait has distinct effect: ' + b.id);
+  }
+  // each rod differs from harbor in at least one modifier / zone / limit
+  const base = L.castMods(g0, 'worm');
+  for (const r of L.RODS.slice(1)) {
+    const g = L.newGame(1); g.rods[r.id] = true; g.rod = r.id; L.startDay(g);
+    const m = L.castMods(g, 'worm');
+    const diff = ['biteSpeed','rareMult','surgeMult','valueMult','perfectWin','perfectVal',
+      'hookMult','comboRate','staminaMult','marginStep','maxDepth'].some(k => m[k] !== base[k])
+      || L.sweetZone(g).join() !== '45,80' || L.lineLimit(g) !== 100 || L.reelPower(g) !== 1;
+    ok(diff, 'rod has distinct effect: ' + r.id);
+  }
+  // specific bait effects
+  ok(L.castMods(g0, 'shrimp').biteSpeed > 1.3, 'shrimp bites faster');
+  eq(L.castMods(g0, 'shrimp').depthPull, -6, 'shrimp pulls fish shallower');
+  eq(L.castMods(g0, 'leech').depthPull, 10, 'leech drags fish deeper');
+  ok(L.castMods(g0, 'leech').feintMult < 0.6, 'leech halves feints');
+  ok(L.castMods(g0, 'honey').valueMult > 1.1, 'honey gilds value');
+  ok(L.castMods(g0, 'minnow').rareMult >= 1.8 && L.castMods(g0, 'minnow').weightMult > 1.1,
+    'minnow hunts rare + heavy');
+  ok(L.perfectWindow(g0, 'midge') > L.perfectWindow(g0, 'worm'), 'midge widens perfect window');
+  // honey value flows into the ledger price
+  const gv = L.newGame(42); L.startDay(gv);
+  const vWorm = L.valueOf(gv, { species: 13, weight: 8.4, bait: 'worm', rod: 'harbor' }, 0, false, 0);
+  const vHoney = L.valueOf(gv, { species: 13, weight: 8.4, bait: 'honey', rod: 'harbor' }, 0, false, 0);
+  ok(vHoney.total > vWorm.total * 1.1, 'honey raises ledger total');
+  // minnow weight bonus in makeCatch (seeded average)
+  function avgWeight(bait) { const g = L.newGame(99); L.startDay(g); let t = 0;
+    for (let i = 0; i < 400; i++) t += L.makeCatch(g, L.SPECIES[13], 40, bait).weight; return t / 400; }
+  ok(avgWeight('minnow') > avgWeight('worm') * 1.1, 'minnow fish are heavier');
+  // depth pull changes who can bite: leech reaches deep band from shallower cast
+  function deepBites(bait, depth) { const g = L.newGame(7); g.spot = 3; g.earned = 99999; L.startDay(g);
+    let n = 0; for (let i = 0; i < 2000; i++) { const f = L.pickFish(g, depth, bait); if (f && f.dLo >= 36) n++; } return n; }
+  ok(deepBites('leech', 30) > deepBites('glow', 30), 'leech depth pull reaches deeper species');
+  // rare mult: minnow vs meat at same spot/depth
+  function rareCount(bait) { const g = L.newGame(1234); g.spot = 4; g.earned = 99999; L.startDay(g);
+    let n = 0; for (let i = 0; i < 4000; i++) { const f = L.pickFish(g, 60, bait); if (f && f.rarity >= 4) n++; } return n; }
+  ok(rareCount('minnow') > rareCount('meat') * 1.2, 'minnow rare bites beat plain meat');
+  // calms: right bait cuts its temper's surge to 75%, telegraph == applied
+  function surgeWith(bait, speciesId) { const g = L.newGame(5); g.spot = L.SPECIES[speciesId].spot;
+    g.earned = 99999; L.startDay(g);
+    const f = L.startFight(g, { species: speciesId, weight: 3, depth: 40, bait }, false);
+    return { pow: L.surgePower(g, f), tg: L.telegraph(g, f) }; }
+  const squidCalm = surgeWith('midge', 9), squidRaw = surgeWith('glow', 9); // INK-JET
+  ok(Math.abs(squidCalm.pow / squidRaw.pow - 0.85 * 0.75) < 0.01, 'midge calms INK-JET (surge x0.85 x0.75)');
+  eq(squidCalm.tg.pow, Math.round(squidCalm.pow), 'telegraph matches applied surge');
+  ok(squidCalm.tg.calmed, 'telegraph flags calmed temper');
+  const eelCalm = surgeWith('glow', 4), eelRaw = surgeWith('worm', 4); // COIL
+  ok(Math.abs(eelCalm.pow / eelRaw.pow - 0.75) < 0.01, 'glow calms COIL to 75%');
+  // rod effects
+  const gw = L.newGame(1); gw.rods.willow = true; gw.rod = 'willow'; L.startDay(gw);
+  eq(L.sweetZone(gw).join('-'), '40-85', 'willow sweet zone 40-85');
+  ok(L.castMods(gw, 'worm').surgeMult < 0.9, 'willow softens surges');
+  const gb = L.newGame(1); gb.rods.brass = true; gb.rod = 'brass'; L.startDay(gb);
+  ok(L.reelPower(gb) > 1.1 && L.sweetZone(gb).join('-') === '48-77', 'brass reels faster, narrower zone');
+  const gm = L.newGame(1); gm.rods.moonbone = true; gm.rod = 'moonbone'; L.startDay(gm);
+  eq(L.valueOf(gm, { species: 13, weight: 8.4, bait: 'worm', rod: 'moonbone' }, 0, true, 5).marginMult,
+     1.2, 'moonbone margin notes +4% x5 = x1.20');
+  eq(L.valueOf(gm, { species: 13, weight: 8.4, bait: 'worm', rod: 'moonbone' }, 0, true, 0).perfectMult,
+     1.32, 'moonbone perfect hook x1.32');
+  const ga = L.newGame(1); ga.rods.abyss = true; ga.rod = 'abyss'; L.startDay(ga);
+  eq(L.lineLimit(ga), 110, 'abyss rod line limit +10');
+  eq(L.castMods(ga, 'worm').maxDepth, 18, 'abyss rod +18m reach');
+  const gk = L.newGame(1); gk.rods.koi = true; gk.rod = 'koi'; L.startDay(gk);
+  ok(L.perfectWindow(gk, 'midge') > L.perfectWindow(gk, 'worm') * 1.2,
+    'koi + midge stack perfect window');
+  // combo strategy: fruit + tempest builds combo fastest
+  function comboWith(bait, rod) { const g = L.newGame(9); g.rods[rod] = true; g.rod = rod; L.startDay(g);
+    const f = L.startFight(g, { species: 5, weight: 3, depth: 24, bait }, false);
+    for (let i = 0; i < 240; i++) { f.tension = 62; f.surgeIn = 99; L.stepFight(g, 1 / 60, true); }
+    return f.combo; }
+  ok(comboWith('fruit', 'tempest') > comboWith('worm', 'harbor') + 1, 'fruit x tempest combo strategy');
+  // boss counter: moon pearl + willow vs plain harbor surge
+  function bossSurge(bait, rod) { const g = L.newGame(5); g.spot = 5; g.earned = 99999;
+    g.rods[rod] = true; g.rod = rod; L.startDay(g);
+    const f = L.startFight(g, { species: 23, weight: 44.6, depth: 108, bait }, true);
+    return L.surgePower(g, f); }
+  ok(bossSurge('moon', 'willow') < bossSurge('worm', 'harbor') * 0.7,
+    'moon pearl calms MOONFALL, willow softens further');
+  // buy / equip boundaries
+  const shop = L.newGame(2); shop.gold = 100000; L.startDay(shop);
+  eq(L.buyBait(shop, 'minnow'), false, 'locked bait cannot be bought early');
+  eq(L.buyRod(shop, 'abyss'), false, 'locked rod cannot be bought early');
+  eq(L.equipRod(shop, 'willow'), false, 'cannot equip unowned rod');
+  shop.earned = 99999;
+  ok(L.buyRod(shop, 'willow') && shop.rod === 'willow', 'buying a rod equips it');
+  eq(L.buyRod(shop, 'willow'), false, 'no double-buy rod');
+  ok(L.equipRod(shop, 'harbor') && shop.rod === 'harbor', 'equip owned rod');
+  const broke = L.newGame(2); broke.gold = 10; broke.earned = 99999; L.startDay(broke);
+  eq(L.buyRod(broke, 'willow'), false, 'cannot buy rod broke');
+  eq(L.buyBait(broke, 'leech'), false, 'cannot buy bait broke');
+  eq(L.buyRod(broke, 'nope'), false, 'unknown rod rejected');
+  eq(L.castBlocker(broke, 'leech') !== null, true, 'no leech in stock blocks cast');
+  const lockedCast = L.newGame(2); lockedCast.baits.minnow = 3; L.startDay(lockedCast);
+  ok(L.castBlocker(lockedCast, 'minnow') !== null, 'locked bait cannot be cast even if stocked');
+  // forged save: unowned/unlocked rod + bait stock clamped, mods recomputed
+  const forged = L.sanitize({ seed: 1, earned: 0, rod: 'abyss',
+    rods: { abyss: true, moonbone: true }, baits: { leech: 5, worm: 2 },
+    phase: 'fight', fight: { fish: { species: 13, weight: 8, depth: 34, bait: 'minnow', rod: 'abyss' },
+      depth: 20, tension: 60, mods: { surgeMult: 0.01, marginStep: 9 } } });
+  eq(forged.rod, 'harbor', 'forged equipped rod reset to harbor');
+  ok(!forged.rods.abyss && forged.rods.harbor, 'forged rod ownership stripped');
+  ok(forged.fight && forged.fight.mods.surgeMult > 0.5, 'fight mods recomputed, not trusted from save');
+  // old save (5 baits, no rods) still loads
+  const old = L.sanitize({ seed: 1, baits: { worm: 3, glow: 1 }, phase: 'spot' });
+  ok(old && old.rod === 'harbor' && old.baits.shrimp === 0 && old.baits.worm === 3, 'old save migrates');
+  // every bait + rod combo fight resolves under smart bot (no softlock)
+  let combos = 0;
+  for (const b of L.BAITS) for (const r of L.RODS) {
+    const g = L.newGame(3000 + combos); g.spot = 3; g.earned = 99999;
+    g.rods[r.id] = true; g.rod = r.id; g.gear = { line2: true, gloves: true };
+    L.startDay(g);
+    L.startFight(g, { species: 13, weight: 8.4, depth: 40, bait: b.id }, true);
+    const st = fightBot(g, 'smart');
+    ok(st === 'caught' || st === 'snapped' || st === 'escaped', 'combo resolves ' + b.id + ' x ' + r.id);
+    combos++;
+  }
+  eq(combos, 70, 'all 70 bait x rod combos exercised');
+}
+
+
+// --- bug-hunter regressions (bait/rod round) ---
+{
+  // rod snapshot consistency: fight mods == valueOf even if equipped rod differs
+  const g = L.newGame(5); g.spot = 3; g.earned = 99999; g.rods.moonbone = true; g.rod = 'harbor';
+  L.startDay(g);
+  const f = L.startFight(g, { species: 13, weight: 8.4, depth: 40, bait: 'minnow', rod: 'moonbone' }, true);
+  eq(f.mods.marginStep, 0.04, 'fight mods use fish rod snapshot');
+  eq(f.mods.perfectVal, 1.32, 'fight perfect value uses fish rod');
+  eq(L.sweetZone(g, 'willow').join('-'), '40-85', 'sweet zone by snapshot rod');
+  eq(L.lineLimit(g, 'abyss'), 110, 'line limit by snapshot rod');
+  // dead-depth cast never burns bait
+  const dg = L.newGame(3); dg.earned = 99999; dg.baits.leech = 2; dg.spot = 0; L.startDay(dg);
+  ok(L.castBlocker(dg, 'leech', 28) !== null, 'leech dead depth blocked, bait kept');
+  eq(L.castBlocker(dg, 'worm', 10), null, 'normal depth cast allowed');
+  const ag = L.newGame(3); ag.earned = 99999; ag.spot = 5; ag.baits.moon = 1; L.startDay(ag);
+  ok(L.castBlocker(ag, 'moon', 40) !== null, 'moon pearl wrong depth blocked');
+  eq(L.castBlocker(ag, 'moon', 108), null, 'moon pearl boss depth allowed');
+  // forged locked bait stock + prototype rod stripped
+  const forged = L.sanitize({ seed: 1, earned: 0, baits: { moon: 999, leech: 999, worm: 2 },
+    rod: 'toString', rods: { harbor: true } });
+  eq(forged.baits.moon, 0, 'forged moon pearl stock stripped');
+  eq(forged.baits.leech, 0, 'forged leech stock stripped');
+  eq(forged.rod, 'harbor', 'prototype rod name rejected');
+  eq(L.equipRod(forged, 'toString'), false, 'cannot equip prototype rod');
+  const bare = L.newGame(1); delete bare.baits.worm; bare.gold = 100;
+  ok(L.buyBait(bare, 'worm') && bare.baits.worm === 1, 'buyBait tolerates missing key');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');
