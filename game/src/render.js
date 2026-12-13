@@ -86,7 +86,21 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
    c.strokeStyle=hsl(sp.hue+15,75,opts.shadow?18:50,0.95);
    c.lineWidth=Math.max(2,len*0.02);c.lineCap='round';c.beginPath();
    c.moveTo(-len*0.42,wag);c.quadraticCurveTo(-len*0.72,wag*1.8,-len*1.02,wag*2.6);c.stroke();
- }else if(sp.shape!=='eel'&&sp.shape!=='leviathan'){
+ }else if(sp.shape==='leviathan'){
+   // great crescent tail fin, translucent indigo with a gold rim
+   var tailG=c.createLinearGradient(-len*0.40,0,-len*0.72,0);
+   tailG.addColorStop(0,hsl(232,72,opts.shadow?14:34,0.95));
+   tailG.addColorStop(1,hsl(258,80,opts.shadow?12:52,0.82));
+   c.fillStyle=tailG;c.beginPath();
+   c.moveTo(-len*0.40,wag*0.4);
+   c.quadraticCurveTo(-len*0.60,-h*0.55+wag,-len*0.74,-h*1.05+wag);
+   c.quadraticCurveTo(-len*0.56,-h*0.28+wag*0.7,-len*0.58,wag*0.55);
+   c.quadraticCurveTo(-len*0.56,h*0.28+wag*0.7,-len*0.74,h*1.05+wag);
+   c.quadraticCurveTo(-len*0.60,h*0.55+wag,-len*0.40,wag*0.4);c.closePath();c.fill();
+   c.strokeStyle=hsl(48,100,80,opts.shadow?0.15:0.55);c.lineWidth=Math.max(1.4,len*0.006);
+   for(var tr2=-2;tr2<=2;tr2++){c.beginPath();c.moveTo(-len*0.42,wag*0.45);
+     c.quadraticCurveTo(-len*0.58,tr2*h*0.30+wag,-len*0.70,tr2*h*0.46+wag);c.stroke();}
+ }else if(sp.shape!=='eel'){
    // forked caudal fin with rays
    c.beginPath();c.moveTo(-len*0.33,wag*0.4);
    c.quadraticCurveTo(-len*0.52,-h*0.30+wag,-len*0.62,-h*0.58+wag);
@@ -112,10 +126,15 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
  }
  // body with hue-shifted ramp: warm-lit back, saturated flank, pale belly
  var body=c.createLinearGradient(0,-h*0.62,0,h*0.62);
+ if(sp.shape==='leviathan'&&!opts.shadow){
+  body.addColorStop(0,hsl(228,78,20));body.addColorStop(0.34,hsl(216,82,34));
+  body.addColorStop(0.68,hsl(198,76,44));body.addColorStop(1,hsl(46,52,66));
+ }else{
  body.addColorStop(0,hsl(sp.hue-24,72,(opts.shadow?20:70)*1));
  body.addColorStop(0.34,hsl(sp.hue,84,opts.shadow?15:52));
  body.addColorStop(0.72,hsl(sp.hue+16,78,opts.shadow?12:40));
  body.addColorStop(1,hsl(sp.hue+38,55,opts.shadow?16:66));
+ }
  var pts=bodyPath(c,sp,len,h,wag,t,struggle);
  c.fillStyle=body;c.fill();
  c.save();bodyPath(c,sp,len,h,wag,t,struggle);c.clip();
@@ -128,8 +147,26 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
  c.fillStyle=tl;c.fillRect(-len*0.7,-h*0.7,len*1.4,h*0.75);
  // pattern family by species id: bars / spots / ledger glyphs
  var rnd=seeded(sp.id*31+7);
+ if(sp.shape==='leviathan'&&!opts.shadow){
+   // dark saddle over the back, then three moon crescents down the flank
+   var saddle=c.createLinearGradient(0,-h*0.62,0,h*0.10);
+   saddle.addColorStop(0,'rgba(6,14,40,0.55)');saddle.addColorStop(1,'rgba(6,14,40,0)');
+   c.fillStyle=saddle;c.fillRect(-len*0.72,-h*0.66,len*1.44,h*0.78);
+   c.strokeStyle=hsl(210,90,86,0.20);c.lineWidth=1.6;
+   for(var lsc=0;lsc<8;lsc++)for(var lsr=0;lsr<3;lsr++){
+     c.beginPath();c.arc(len*0.36-lsc*len*0.105,-h*0.30+lsr*h*0.30+(lsc%2)*h*0.13,
+       len*0.058,0.25,2.7);c.stroke();}
+   for(var mc=0;mc<3;mc++){var mcx=len*0.24-mc*len*0.21,mcy=h*0.02+((mc%2)?h*0.10:-h*0.06);
+     var mg2=c.createRadialGradient(mcx,mcy,1,mcx,mcy,h*0.30);
+     mg2.addColorStop(0,'rgba(255,226,160,0.55)');mg2.addColorStop(1,'rgba(255,226,160,0)');
+     c.fillStyle=mg2;c.beginPath();c.arc(mcx,mcy,h*0.30,0,7);c.fill();
+     c.strokeStyle=hsl(48,100,86,0.95);c.lineWidth=Math.max(2.4,len*0.010);c.lineCap='round';
+     c.beginPath();c.arc(mcx,mcy,h*0.20,0.75,5.15);c.stroke();
+     c.strokeStyle=hsl(48,100,84,0.45);c.lineWidth=Math.max(1.2,len*0.005);
+     c.beginPath();c.arc(mcx+h*0.07,mcy,h*0.135,0.95,4.95);c.stroke();}
+ }
  if(sp.rarity>=5||sp.shape==='leviathan'){
-   c.strokeStyle=hsl(48,100,78,opts.shadow?0.12:0.55);c.lineWidth=Math.max(1.3,len*0.006);
+   c.strokeStyle=hsl(48,100,78,opts.shadow?0.12:(sp.shape==='leviathan'?0.16:0.55));c.lineWidth=Math.max(1.3,len*0.006);
    for(var gi=0;gi<7;gi++){var gx=len*0.34-gi*len*0.105,gy=Math.sin(gi*1.7)*h*0.10;
      c.beginPath();c.moveTo(gx,gy-h*0.13);c.lineTo(gx,gy+h*0.13);
      c.moveTo(gx-len*0.025,gy-h*0.05);c.lineTo(gx+len*0.025,gy-h*0.05);
@@ -212,39 +249,57 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
    c.strokeStyle=hsl(44,80,82,0.9);c.lineWidth=Math.max(1.6,len*0.010);c.lineCap='round';
    [1,-1].forEach(function(sgn){c.beginPath();c.moveTo(len*0.44,sgn*h*0.08);
      c.quadraticCurveTo(len*0.60,sgn*h*0.22+Math.sin(t*5)*3,len*0.70,sgn*h*0.12);c.stroke();});}
- if(sp.shape==='leviathan'){ // integrated moon-mane fin + crescent mark
-   // continuous moon-mane membrane with a scalloped, glowing edge
-   var maneG=c.createLinearGradient(0,-h*0.95,0,0);
-   maneG.addColorStop(0,hsl(48,98,78,0.92));maneG.addColorStop(1,hsl(38,94,52,0.88));
+ if(sp.shape==='leviathan'){ // dorsal moon-fin: indigo membrane, gold edge
+   var maneG=c.createLinearGradient(0,-h*0.78,0,0);
+   maneG.addColorStop(0,hsl(252,76,opts.shadow?16:44,0.94));
+   maneG.addColorStop(0.7,hsl(232,80,opts.shadow?13:30,0.94));
+   maneG.addColorStop(1,hsl(216,82,opts.shadow?11:24,0.94));
    c.fillStyle=maneG;c.beginPath();
-   c.moveTo(len*0.42,-h*0.18);
-   for(var ci=0;ci<7;ci++){var cx=len*0.42-ci*len*0.082;
-     c.quadraticCurveTo(cx-len*0.030,-h*(0.86-ci*0.055),cx-len*0.082,-h*(0.52-ci*0.035));}
-   c.quadraticCurveTo(-len*0.20,-h*0.10,len*0.42,-h*0.18);c.closePath();c.fill();
-   c.strokeStyle=hsl(50,100,88,0.75);c.lineWidth=Math.max(1.6,len*0.006);c.beginPath();
-   c.moveTo(len*0.42,-h*0.18);
-   for(var cj=0;cj<7;cj++){var cx2=len*0.42-cj*len*0.082;
-     c.quadraticCurveTo(cx2-len*0.030,-h*(0.86-cj*0.055),cx2-len*0.082,-h*(0.52-cj*0.035));}
+   c.moveTo(len*0.40,-h*0.20);
+   for(var ci=0;ci<7;ci++){var cx=len*0.40-ci*len*0.080;
+     c.quadraticCurveTo(cx-len*0.028,-h*(0.72-ci*0.045),cx-len*0.080,-h*(0.44-ci*0.028));}
+   c.quadraticCurveTo(-len*0.18,-h*0.08,len*0.40,-h*0.20);c.closePath();c.fill();
+   // spine rays inside the membrane
+   c.strokeStyle=hsl(258,90,78,opts.shadow?0.15:0.5);c.lineWidth=Math.max(1.2,len*0.005);
+   for(var mi=0;mi<7;mi++){c.beginPath();c.moveTo(len*0.39-mi*len*0.080,-h*0.18);
+     c.quadraticCurveTo(len*0.365-mi*len*0.080,-h*0.42,len*0.335-mi*len*0.080,-h*(0.58-mi*0.038));c.stroke();}
+   // gold scalloped rim (the moonlight edge, not a cartoon mane)
+   c.strokeStyle=hsl(48,100,82,opts.shadow?0.2:0.9);c.lineWidth=Math.max(2,len*0.007);c.lineCap='round';
+   c.beginPath();c.moveTo(len*0.40,-h*0.20);
+   for(var cj=0;cj<7;cj++){var cx2=len*0.40-cj*len*0.080;
+     c.quadraticCurveTo(cx2-len*0.028,-h*(0.72-cj*0.045),cx2-len*0.080,-h*(0.44-cj*0.028));}
    c.stroke();
-   c.strokeStyle=hsl(44,96,66,0.5);c.lineWidth=1.2;
-   for(var mi=0;mi<7;mi++){c.beginPath();c.moveTo(len*0.40-mi*len*0.082,-h*0.16);
-     c.quadraticCurveTo(len*0.375-mi*len*0.082,-h*0.48,len*0.345-mi*len*0.082,-h*(0.66-mi*0.04));c.stroke();}
-   c.strokeStyle=hsl(48,100,84,0.85);c.lineWidth=Math.max(1.6,len*0.007);c.beginPath();
-   c.arc(len*0.16,h*0.10,h*0.17,0.7,5.2);c.stroke();
-   c.beginPath();c.arc(len*0.19,h*0.10,h*0.135,0.9,5.0);c.stroke();}
+   // long pectoral fin sweeping off the flank
+   var flapL=Math.sin(t*2.6)*h*0.06;
+   var pecG=c.createLinearGradient(len*0.16,h*0.05,-len*0.16,h*0.85);
+   pecG.addColorStop(0,hsl(226,80,opts.shadow?14:38,0.92));
+   pecG.addColorStop(1,hsl(262,82,opts.shadow?12:54,0.78));
+   c.fillStyle=pecG;c.beginPath();
+   c.moveTo(len*0.18,h*0.02);
+   c.quadraticCurveTo(-len*0.02,h*0.55+flapL,-len*0.20,h*0.88+flapL);
+   c.quadraticCurveTo(-len*0.02,h*0.42,len*0.06,h*0.20);
+   c.quadraticCurveTo(len*0.12,h*0.10,len*0.18,h*0.02);c.closePath();c.fill();
+   c.strokeStyle=hsl(48,100,80,opts.shadow?0.15:0.5);c.lineWidth=Math.max(1.2,len*0.005);
+   for(var pf=0;pf<4;pf++){c.beginPath();c.moveTo(len*0.15,h*0.06);
+     c.quadraticCurveTo(len*0.02-pf*len*0.03,h*(0.38+pf*0.10)+flapL,
+       -len*0.05-pf*len*0.04,h*(0.62+pf*0.07)+flapL);c.stroke();}
+ }
  // gill plate, eye, jaw
  c.strokeStyle='rgba(4,20,34,0.5)';c.lineWidth=Math.max(1.6,len*0.012);c.beginPath();
  c.arc(len*0.24,0,h*0.36,-1.15,1.15);c.stroke();
  c.strokeStyle=hsl(46,100,86,0.35);c.lineWidth=1.2;c.beginPath();
  c.arc(len*0.255,0,h*0.36,-1.0,0.4);c.stroke();
- var ex=len*0.345,ey=-h*0.15,er=Math.max(2.0,len*0.016);
- c.fillStyle='#f4fbff';c.beginPath();c.arc(ex,ey,er*1.45,0,7);c.fill();
+ var ex=len*0.345,ey=-h*0.15,er=Math.max(2.0,len*(sp.shape==='leviathan'?0.019:0.016));
+ if(sp.shape==='leviathan'){c.fillStyle='rgba(4,12,28,0.75)';
+   c.beginPath();c.arc(ex,ey,er*1.75,0,7);c.fill();}
+ c.fillStyle=sp.shape==='leviathan'?'#f7c948':'#f4fbff';
+ c.beginPath();c.arc(ex,ey,er*1.45,0,7);c.fill();
  c.fillStyle=hsl(42,88,46);c.beginPath();c.arc(ex+er*0.25,ey,er*1.02,0,7);c.fill();
  c.fillStyle='#07131f';c.beginPath();c.arc(ex+er*0.38,ey,er*0.58,0,7);c.fill();
  c.fillStyle='#fff';c.beginPath();c.arc(ex+er*0.62,ey-er*0.42,er*0.30,0,7);c.fill();
  c.strokeStyle='rgba(4,20,34,0.55)';c.lineWidth=Math.max(1.4,len*0.009);c.beginPath();
  c.arc(ex,ey-er*0.25,er*1.55,Math.PI*1.08,Math.PI*1.92);c.stroke(); // brow lid
- var open=opts.hooked?h*0.17:h*0.045;
+ var open=opts.hooked?(sp.shape==='leviathan'?h*0.24:h*0.17):h*0.045;
  c.fillStyle='rgba(60,14,22,0.9)';c.beginPath();
  c.moveTo(len*0.475,-open*0.35);
  c.quadraticCurveTo(len*0.40,open*0.55,len*0.335,open*0.30);
@@ -252,10 +307,13 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
  c.strokeStyle='rgba(4,20,34,0.65)';c.lineWidth=Math.max(1.5,len*0.010);c.beginPath();
  c.moveTo(len*0.475,-open*0.35);c.quadraticCurveTo(len*0.41,open*0.42,len*0.34,open*0.26);c.stroke();
  if(opts.hooked&&sp.shape==='leviathan'){
-   c.fillStyle='rgba(245,250,255,0.92)';
-   for(var ti=0;ti<4;ti++){var tx=len*0.455-ti*len*0.026;
-     c.beginPath();c.moveTo(tx,-open*0.28);c.lineTo(tx-len*0.008,open*0.14);c.lineTo(tx-len*0.017,-open*0.28);
-     c.closePath();c.fill();}}
+   c.fillStyle='rgba(245,250,255,0.95)';
+   for(var ti=0;ti<5;ti++){var tx=len*0.462-ti*len*0.024,th2=open*(0.40-ti*0.04);
+     c.beginPath();c.moveTo(tx,-open*0.30);c.lineTo(tx-len*0.009,-open*0.30+th2);
+     c.lineTo(tx-len*0.018,-open*0.30);c.closePath();c.fill();}
+   for(var tj=0;tj<4;tj++){var tx2=len*0.450-tj*len*0.024;
+     c.beginPath();c.moveTo(tx2,open*0.34);c.lineTo(tx2-len*0.008,open*0.34-open*0.34);
+     c.lineTo(tx2-len*0.016,open*0.34);c.closePath();c.fill();}}
  c.restore();
 }
 
@@ -606,13 +664,16 @@ function drawBoat(c,x,y,t,tension,casting,rodHue){
  c.restore();
  return {x:x+tipX*1.10,y:y+bob+tipY*1.10};
 }
-function drawLine(c,tip,fx,fy,tension,t){
+function drawLine(c,tip,fx,fy,tension,t,opts){
  var sag=Math.max(0,44-(tension||0)*0.52);
- var vib=tension>70?Math.sin(t*36)*1.6:0;
+ // the line hums in the sweet zone, shudders near the snap limit
+ var vib=(opts&&opts.sweet)?Math.sin(t*30)*1.1:(tension>70?Math.sin(t*36)*1.6:0);
  var mx=(tip.x+fx)/2,my=Math.max(tip.y,fy)+sag*0.42+vib;
- c.strokeStyle='rgba(16,40,60,0.55)';c.lineWidth=3.4;c.beginPath();
- c.moveTo(tip.x,tip.y+1.5);c.quadraticCurveTo(mx,my+1.5,fx,fy+1.5);c.stroke();
- c.strokeStyle='rgba(242,252,255,0.95)';c.lineWidth=2;c.beginPath();
+ c.strokeStyle='rgba(120,215,255,0.28)';c.lineWidth=6.5;c.lineCap='round';c.beginPath();
+ c.moveTo(tip.x,tip.y);c.quadraticCurveTo(mx,my,fx,fy);c.stroke();
+ c.strokeStyle='rgba(10,32,52,0.65)';c.lineWidth=4.6;c.beginPath();
+ c.moveTo(tip.x,tip.y+1.6);c.quadraticCurveTo(mx,my+1.6,fx,fy+1.6);c.stroke();
+ c.strokeStyle='rgba(248,254,255,0.98)';c.lineWidth=2.9;c.beginPath();
  c.moveTo(tip.x,tip.y);c.quadraticCurveTo(mx,my,fx,fy);c.stroke();
  if(tension>78){c.strokeStyle='rgba(255,92,66,'+(0.4+0.3*Math.sin(t*14))+')';c.lineWidth=3.6;
   c.beginPath();c.moveTo(tip.x,tip.y);c.quadraticCurveTo(mx,my,fx,fy);c.stroke();}

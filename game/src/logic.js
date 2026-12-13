@@ -77,11 +77,11 @@ var RODS=[
  {id:'willow',name:'Willow Flex',cost:650,unlock:0,hue:95,sweetLo:-5,sweetHi:5,surgeMult:0.85,reelMult:0.95,
   short:'sweet zone 40-85, surges 15% softer, reel -5%',desc:'Bends instead of breaking: sweet zone 40-85, surge tension -15%, reel -5%.'},
  {id:'koi',name:'Koi Whisper',cost:1700,unlock:600,hue:330,perfectWin:1.5,biteSpeed:1.2,rareMult:1.3,
-  short:'perfect window +50%, bites 20% faster, Epic+ x1.3/tier',desc:'For patient hands: perfect window +50%, bites 20% faster, bite weight x1.3 per Epic+ tier.'},
+  short:'perfect +50%, bites +20%, Epic+ x1.3/tier',desc:'For patient hands: perfect window +50%, bites 20% faster, bite weight x1.3 per Epic+ tier.'},
  {id:'brass',name:'Brass Winch Rod',cost:1300,unlock:0,hue:45,reelMult:1.15,sweetLo:3,sweetHi:-3,
   short:'reel +15% (tires fish), sweet zone 48-77',desc:'A winch with a handle: reel +15% so fish tire faster, sweet zone 48-77.'},
  {id:'tempest',name:'Tempest Rod',cost:2800,unlock:1400,hue:190,comboRate:1.35,hookMult:0.7,sweetLo:2,
-  short:'combo 35% faster, hook drains 30% slower, sweet 47-80',desc:'Storm-tuned: combo builds 35% faster, hook-hold drains 30% slower, sweet zone 47-80.'},
+  short:'combo +35%, hook drain -30%, sweet 47-80',desc:'Storm-tuned: combo builds 35% faster, hook-hold drains 30% slower, sweet zone 47-80.'},
  {id:'moonbone',name:'Moonbone Rod',cost:3000,unlock:3000,hue:260,marginStep:0.04,perfectVal:1.32,
   short:'margin notes +4% each, perfect hook x1.32',desc:'Carved for the ledger: margin notes worth +4% each, perfect hook x1.32.'},
  {id:'abyss',name:'Abyss Pike Rod',cost:3800,unlock:6000,hue:275,maxDepth:18,lineBonus:10,surgeMult:1.08,valueMult:1.03,
@@ -131,8 +131,15 @@ function newGame(seed){
   baits:{worm:6,shrimp:2,glow:2,fruit:1,meat:1,midge:0,honey:0,minnow:0,leech:0,moon:0},
   rods:{harbor:true},rod:'harbor',gear:{},hold:[],log:{},records:{},
   contracts:[],market:{},caught:0,snapped:0,escaped:0,bestCombo:0,won:false,ended:false,
-  phase:'spot',fight:null,lastCatch:null,dayEarned:0,freePlay:false,freeEarned:0};
+  phase:'spot',fight:null,lastCatch:null,dayEarned:0,freePlay:false,freeEarned:0,tutorial:0};
 }
+// Progressive teaching: one mechanic at a time, in play order.
+// 0 pick a spot -> 1 bait+depth -> 2 strike on ! -> 3 sweet zone ->
+// 4 release on surge -> 5 margin notes + counter bait -> 6 done/skipped.
+var TUTORIAL_STEPS=['spot','bait','hook','sweet','release','counter'];
+function advanceTutorial(g,step){ // only the current step can advance
+ if(g&&g.tutorial===step&&step<TUTORIAL_STEPS.length){g.tutorial=step+1;return true;}
+ return false;}
 function rng(g){ // stateful deterministic rng stored in save
  var a=g.rngState|0;a=a+0x6D2B79F5|0;g.rngState=a;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}
 function tideAt(g){return TIDES[(Math.floor(g.cast/2)+(g.day-1))%4];}
@@ -245,6 +252,8 @@ function castBlocker(g,baitId,depth){
 // ---- Fight simulation (fixed-step friendly, pure) ----
 function startFight(g,fish,perfect){
  var s=SPECIES[fish.species];
+ fish.weight=clamp(Number.isFinite(fish.weight)?fish.weight:s.wLo,0.1,s.wHi*1.16);
+ fish.depth=clamp(Number.isFinite(fish.depth)?fish.depth:20,1,140);
  if(!fish.rod)fish.rod=g.rod;
  var f={fish:fish,mods:castMods(g,fish.bait,fish.rod),depth:fish.depth,startDepth:fish.depth,tension:30,hook:100,
   stamina:Math.round(40+s.str*38+fish.weight*2.2),maxStamina:0,combo:0,sweetTime:0,margin:0,
@@ -264,7 +273,12 @@ function telegraph(g,f){ // next surge, shown to player (lantern = earlier warni
 }
 // step(g, dt, reeling) -> events[] ; mutates fight. dt seconds (clamped by caller).
 function stepFight(g,dt,reeling){
- var f=g.fight;if(!f||f.state!=='fight')return[];
+ var f=g.fight;if(!f||f.state!=='fight'||!Number.isFinite(dt)||dt<=0)return[];
+ dt=Math.min(dt,0.25); reeling=!!reeling;
+ // a fight resumed in a terminal state resolves before anything can regen
+ if(f.tension>=lineLimit(g,f.fish.rod)){f.state='snapped';g.snapped++;return['snapped'];}
+ if(f.hook<=0){f.state='escaped';g.escaped++;return['escaped'];}
+ if(f.depth<=0.4||f.stamina<=0){f.state='caught';return['caught'];}
  var ev=[],s=SPECIES[f.fish.species],lim=lineLimit(g,f.fish.rod),sw=sweetZone(g,f.fish.rod);
  f.t+=dt;
  // surge cycle: telegraphed, then pulls for 0.9s
@@ -324,7 +338,7 @@ function endCast(g){ // after caught/escaped/snapped resolution
  return g.phase;
 }
 function sellEntry(g,idx){
- if(idx<0||idx>=g.hold.length)return null;
+ if(!Number.isInteger(idx)||idx<0||idx>=g.hold.length)return null;
  var e=g.hold.splice(idx,1)[0];
  var price=Math.round(e.value*(g.market[e.species]||1)*(g.gear.ledger?1.15:1));
  g.gold+=price;if(!g.freePlay){g.earned+=price;g.dayEarned+=price;}else g.freeEarned=(g.freeEarned||0)+price;
@@ -339,9 +353,10 @@ function sellAll(g){var t=0;while(g.hold.length)t+=sellEntry(g,0);return t;}
 function buyBait(g,id){var b=baitById(id);
  if(!b||!baitUnlocked(g,b)||g.gold<b.cost)return false;g.gold-=b.cost;g.baits[id]=(g.baits[id]||0)+1;return true;}
 function buyRod(g,id){var r=rodById(id);
+ if(g.fight&&g.fight.state==='fight')return false; // no rod swaps mid-fight
  if(!r||r.id!==id||g.rods[id]||!rodUnlocked(g,r)||g.gold<r.cost)return false;
  g.gold-=r.cost;g.rods[id]=true;g.rod=id;return true;} // bought = equipped
-function equipRod(g,id){if(!RODS.some(function(r){return r.id===id;})||!g.rods[id])return false;g.rod=id;return true;}
+function equipRod(g,id){if(g.fight&&g.fight.state==='fight')return false;if(!RODS.some(function(r){return r.id===id;})||!g.rods[id])return false;g.rod=id;return true;}
 var GEAR_REQ={line3:'line2',reel3:'reel2'};
 function buyGear(g,id){var it=GEAR.filter(function(x){return x.id===id;})[0];
  if(!it||g.gear[id]||g.gold<it.cost)return false;
@@ -368,58 +383,66 @@ function sanitize(raw){
   g.day=clamp(Math.floor(raw.day)||1,1,DAYS);g.cast=clamp(Math.floor(raw.cast)||0,0,20);
   g.gold=clamp(Math.floor(raw.gold)||0,0,999999);g.earned=clamp(Math.floor(raw.earned)||0,0,9999999);
   g.spot=clamp(Math.floor(raw.spot)||0,0,SPOTS.length-1);
-  g.freePlay=!!raw.freePlay;g.freeEarned=clamp(Math.floor(raw.freeEarned)||0,0,9999999);
+  g.freePlay=!!raw.freePlay;g.freeEarned=g.freePlay?clamp(Math.floor(raw.freeEarned)||0,0,9999999):0;
+  g.tutorial=clamp(Math.floor(raw.tutorial)||0,0,TUTORIAL_STEPS.length);
   if(raw.baits)BAITS.forEach(function(b){g.baits[b.id]=clamp(Math.floor(raw.baits[b.id])||0,0,999);});
   BAITS.forEach(function(b){if(!baitUnlocked(g,b))g.baits[b.id]=0;}); // forged locked stock stripped
   if(raw.rods)RODS.forEach(function(r){if(raw.rods[r.id]&&rodUnlocked(g,r))g.rods[r.id]=true;});
   g.rods.harbor=true;
   g.rod=(raw.rod&&RODS.some(function(r){return r.id===raw.rod;})&&g.rods[raw.rod])?raw.rod:'harbor'; // forged rod not owned/unlocked -> harbor
   if(raw.gear)GEAR.forEach(function(it){if(raw.gear[it.id])g.gear[it.id]=true;});
+  Object.keys(GEAR_REQ).forEach(function(id){if(!g.gear[GEAR_REQ[id]])delete g.gear[id];});
   if(Array.isArray(raw.hold))g.hold=raw.hold.filter(function(e){return e&&isSpecies(e.species)&&Number.isFinite(e.weight)&&Number.isFinite(e.value);})
-    .slice(0,80).map(function(e){return{species:e.species,weight:clamp(e.weight,0.1,99),value:clamp(Math.round(e.value),0,99999),combo:clamp(Math.floor(e.combo)||0,0,99),perfect:!!e.perfect,margin:clamp(Math.floor(e.margin)||0,0,MARGIN_MAX),day:clamp(Math.floor(e.day)||1,1,DAYS),bait:baitById(e.bait)?e.bait:null,rod:(e.rod&&g.rods[e.rod])?e.rod:'harbor'};});
+    .slice(0,80).map(function(e){var sp=SPECIES[e.species],wt=clamp(e.weight,0.1,sp.wHi*1.16);
+    return{species:e.species,weight:wt,value:clamp(Math.round(e.value),0,Math.ceil(sp.base*wt*4.2)),combo:clamp(Math.floor(e.combo)||0,0,99),perfect:!!e.perfect,margin:clamp(Math.floor(e.margin)||0,0,MARGIN_MAX),day:clamp(Math.floor(e.day)||1,1,DAYS),bait:baitById(e.bait)?e.bait:null,rod:(e.rod&&g.rods[e.rod])?e.rod:'harbor'};});
   if(raw.log&&typeof raw.log==='object')Object.keys(raw.log).forEach(function(k){if(isSpecies(+k)&&String(+k)===k)g.log[k]=clamp(Math.floor(raw.log[k])||0,0,9999);});
-  if(raw.records&&typeof raw.records==='object')Object.keys(raw.records).forEach(function(k){if(isSpecies(+k)&&String(+k)===k&&Number.isFinite(raw.records[k]))g.records[k]=clamp(raw.records[k],0,99);});
+  if(raw.records&&typeof raw.records==='object')Object.keys(raw.records).forEach(function(k){if(isSpecies(+k)&&String(+k)===k&&Number.isFinite(raw.records[k]))g.records[k]=clamp(raw.records[k],0,SPECIES[+k].wHi*1.16);});
   g.caught=clamp(Math.floor(raw.caught)||0,0,99999);g.snapped=clamp(Math.floor(raw.snapped)||0,0,9999);
   g.escaped=clamp(Math.floor(raw.escaped)||0,0,9999);g.bestCombo=clamp(Math.floor(raw.bestCombo)||0,0,999);
-  g.won=!!raw.won;g.ended=!!raw.ended;g.dayEarned=clamp(Math.floor(raw.dayEarned)||0,0,999999);
-  g.market={};if(raw.market)for(var i=0;i<SPECIES.length;i++)g.market[i]=clamp(Number(raw.market[i])||1,0.4,2.5);
+  g.ended=!!raw.ended;g.dayEarned=clamp(Math.floor(raw.dayEarned)||0,0,g.freePlay?999999:g.earned);
+  g.market={};if(raw.market)for(var i=0;i<SPECIES.length;i++)g.market[i]=clamp(Number(raw.market[i])||1,0.7,1.5);
   g.contracts=Array.isArray(raw.contracts)?raw.contracts.filter(function(c){return c&&isSpecies(c.species);}).slice(0,3)
-    .map(function(c){return{species:c.species,need:clamp(Math.floor(c.need)||1,1,9),have:clamp(Math.floor(c.have)||0,0,9),bonus:clamp(Math.round(c.bonus)||0,0,99999),paid:!!c.paid};}):[];
+    .map(function(c){var need=clamp(Math.floor(c.need)||1,1,9),have=clamp(Math.floor(c.have)||0,0,need);
+     return{species:c.species,need:need,have:have,bonus:clamp(Math.round(c.bonus)||0,0,99999),paid:!!c.paid||have>=need};}):[];
   if(!Object.keys(g.market).length)rollMarket(g);
   // resume a mid-fight save exactly (refresh is not a skip)
   var phases=['spot','aim','wait','fight','caught','market','end'];
   g.phase=phases.indexOf(raw.phase)>=0?raw.phase:'spot';
   if(g.phase==='fight'&&raw.fight&&raw.fight.fish&&isSpecies(raw.fight.fish.species)){
     var rf=raw.fight;
-    g.fight={fish:{species:rf.fish.species,weight:clamp(Number(rf.fish.weight)||1,0.1,99),depth:clamp(Number(rf.fish.depth)||20,1,130),bait:baitById(rf.fish.bait)?rf.fish.bait:null,rod:(rf.fish.rod&&g.rods[rf.fish.rod])?rf.fish.rod:g.rod},
-     depth:clamp(Number(rf.depth)||20,0,140),startDepth:clamp(Number(rf.startDepth)||20,1,140),
-     tension:clamp(Number(rf.tension)||30,0,lineLimit(g)),hook:clamp(Number(rf.hook)||100,1,100),
-     stamina:clamp(Number(rf.stamina)||50,1,9999),maxStamina:clamp(Number(rf.maxStamina)||50,1,9999),
+    g.fight={fish:{species:rf.fish.species,weight:clamp(Number(rf.fish.weight)||1,0.1,SPECIES[rf.fish.species].wHi*1.16),depth:clamp(Number(rf.fish.depth)||20,1,130),bait:baitById(rf.fish.bait)?rf.fish.bait:null,rod:(rf.fish.rod&&g.rods[rf.fish.rod])?rf.fish.rod:g.rod},
+     depth:clamp(Number.isFinite(rf.depth)?rf.depth:20,0,140),startDepth:clamp(Number(rf.startDepth)||20,1,140),
+     tension:clamp(Number.isFinite(rf.tension)?rf.tension:30,0,lineLimit(g,(rf.fish.rod&&g.rods[rf.fish.rod])?rf.fish.rod:g.rod)+40),
+     hook:clamp(Number.isFinite(rf.hook)?rf.hook:100,0,100),
+     stamina:clamp(Number.isFinite(rf.stamina)?rf.stamina:50,0,9999),maxStamina:clamp(Number(rf.maxStamina)||50,1,9999),
      combo:clamp(Math.floor(rf.combo)||0,0,99),margin:clamp(Math.floor(rf.margin)||0,0,MARGIN_MAX),
      sweetTime:clamp(Number(rf.sweetTime)||0,0,999),surgeDur:clamp(Number(rf.surgeDur)||0,0,3),surgeDirty:!!rf.surgeDirty,
-     perfect:!!rf.perfect,surgeIn:clamp(Number(rf.surgeIn)||2,0.2,9),
+     perfect:!!rf.perfect,surgeIn:clamp(Number.isFinite(rf.surgeIn)?rf.surgeIn:2,0,9),
      surgePow:clamp(Number(rf.surgePow)||0,0,300),surgeT:clamp(Number(rf.surgeT)||0,0,3),
      state:'fight',t:clamp(Number(rf.t)||0,0,9999),slackT:0,msg:''};
+    g.fight.stamina=Math.min(g.fight.stamina,g.fight.maxStamina);
     g.fight.mods=castMods(g,g.fight.fish.bait,g.fight.fish.rod); // mods recomputed, never trusted from save
   }else if(g.phase==='fight'||g.phase==='aim'){g.phase='spot';g.fight=null;}
   else if(g.phase==='wait'){g.phase='spot';g.fight=null;g.cast=Math.min(g.cast+1,20);} // bait was spent: refresh burns the cast
   if(raw.lastCatch&&isSpecies(raw.lastCatch.species)){
     var lc=raw.lastCatch;
-    g.lastCatch={species:lc.species,weight:clamp(Number(lc.weight)||1,0.1,99),
-     value:clamp(Math.round(lc.value)||0,0,999999),combo:clamp(Math.floor(lc.combo)||0,0,99),
+    var lsp=SPECIES[lc.species],lwt=clamp(Number(lc.weight)||1,0.1,lsp.wHi*1.16);
+    g.lastCatch={species:lc.species,weight:lwt,
+     value:clamp(Math.round(lc.value)||0,0,Math.ceil(lsp.base*lwt*4.2)),combo:clamp(Math.floor(lc.combo)||0,0,99),
      perfect:!!lc.perfect,margin:clamp(Math.floor(lc.margin)||0,0,MARGIN_MAX),
      day:clamp(Math.floor(lc.day)||1,1,DAYS),bait:baitById(lc.bait)?lc.bait:null,rod:(lc.rod&&g.rods[lc.rod])?lc.rod:'harbor'};}
   if(g.phase==='caught'&&!g.lastCatch)g.phase='spot';
+  g.won=!!raw.won&&g.log[23]>0; // boss flag needs the boss in the log
   if(g.ended)g.phase='end';
   while(g.spot>0&&unlockEarned(g)<SPOTS[g.spot].unlock)g.spot--; // forged save cannot skip unlocks
-  if(g.cast>castsToday(g)&&g.phase==='spot')g.phase='market';
+  if(g.cast>=castsToday(g)&&g.phase==='spot')g.phase='market';
   return g;
  }catch(e){return null;}
 }
 
 var api={mulberry:mulberry,clamp:clamp,TIDES:TIDES,SPOTS:SPOTS,SPECIES:SPECIES,RARITY:RARITY,
  BAITS:BAITS,RODS:RODS,GEAR:GEAR,baitById:baitById,rodById:rodById,baitUnlocked:baitUnlocked,rodUnlocked:rodUnlocked,unlockEarned:unlockEarned,castMods:castMods,perfectWindow:perfectWindow,surgePower:surgePower,buyRod:buyRod,equipRod:equipRod,GOAL_GOLD:GOAL_GOLD,DAYS:DAYS,CASTS_PER_DAY:CASTS_PER_DAY,
- TEMPERS:TEMPERS,temperOf:temperOf,feintChance:feintChance,GEAR_REQ:GEAR_REQ,MARGIN_MAX:MARGIN_MAX,MARGIN_STEP:MARGIN_STEP,castBlocker:castBlocker,
+ TEMPERS:TEMPERS,temperOf:temperOf,TUTORIAL_STEPS:TUTORIAL_STEPS,advanceTutorial:advanceTutorial,feintChance:feintChance,GEAR_REQ:GEAR_REQ,MARGIN_MAX:MARGIN_MAX,MARGIN_STEP:MARGIN_STEP,castBlocker:castBlocker,
  newGame:newGame,rng:rng,tideAt:tideAt,castsToday:castsToday,lineLimit:lineLimit,
  sweetZone:sweetZone,reelPower:reelPower,spotUnlocked:spotUnlocked,rollMarket:rollMarket,
  rollContracts:rollContracts,startDay:startDay,pickFish:pickFish,makeCatch:makeCatch,
