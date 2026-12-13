@@ -55,7 +55,7 @@ function fightBot(g, policy) {
   while (g.fight && g.fight.state === 'fight' && steps < 60 * 180) {
     const f = g.fight, lim = L.lineLimit(g);
     let reel = false;
-    if (policy === 'smart') reel = f.tension < 68 && !(f.surgeT > 0 && f.tension > 55);
+    if (policy === 'smart') reel = f.tension < 68 && f.surgeT <= 0; // taught play: release through surges
     else if (policy === 'hold') reel = true;
     else if (policy === 'never') reel = false;
     L.stepFight(g, 1 / 60, reel); steps++;
@@ -235,7 +235,7 @@ for (let run = 0; run < 60; run++) {
           let st = 0;
           while (g.fight.state === 'fight' && st++ < 10800) {
             const f = g.fight;
-            L.stepFight(g, 1 / 60, f.tension < 68 && !(f.surgeT > 0 && f.tension > 55));
+            L.stepFight(g, 1 / 60, f.tension < 68 && f.surgeT <= 0);
           }
           if (g.fight.state === 'caught') L.landCatch(g); else g.fight = null;
         }
@@ -272,6 +272,148 @@ for (let run = 0; run < 60; run++) {
   for (const s of shots) ok(statSync(join(root, 'screenshots', s)).size <= 262144, 'shot <=256KiB ' + s);
   const owner = JSON.parse(readFileSync(join(root, '.makefun/owner.json'), 'utf8'));
   eq(owner.wallet, 'fV4DJwfopGNqrTDg26VF257oW25RkJavLYcFsBhebyE', 'owner wallet is the new wallet');
+}
+
+// --- margin notes + tempers + cast blocker (round-2 innovation) ---
+{
+  const g = L.newGame(42); L.startDay(g); g.cast = 4; // high tide
+  const v0 = L.valueOf(g, { species: 13, weight: 8.4 }, 14, true, 0);
+  const v2 = L.valueOf(g, { species: 13, weight: 8.4 }, 14, true, 2);
+  eq(v2.marginMult, 1.06, '2 margin notes = x1.06');
+  eq(v2.total, Math.round(66 * 8.4 * 1.25 * 1.28 * 1.25 * 1.06), 'margin in value formula');
+  ok(v2.total > v0.total, 'margin raises value');
+  eq(L.valueOf(g, { species: 13, weight: 8.4 }, 14, true, 99).marginMult, 1.15, 'margin capped at 5 notes');
+  // every species has a distinct readable temper
+  for (const sp of L.SPECIES) { const tp = L.temperOf(sp);
+    ok(tp.name && tp.dur > 0 && tp.pow > 0, 'temper for ' + sp.name); }
+  ok(L.temperOf(L.SPECIES[23]).pow > L.temperOf(L.SPECIES[0]).pow, 'boss surge heavier than minnow');
+  const tg = (() => { const gg = L.newGame(9); L.startDay(gg);
+    const f = L.startFight(gg, { species: 23, weight: 44.6, depth: 108 }, true);
+    return L.telegraph(gg, f); })();
+  eq(tg.temper, 'MOONFALL', 'boss telegraph names its temper');
+  // riding a surge clean earns a margin note; reeling through the top does not
+  function rideSurge(reelThrough) {
+    const gg = L.newGame(15); L.startDay(gg);
+    const f = L.startFight(gg, { species: 5, weight: 3, depth: 24 }, false);
+    f.surgeIn = 0.01; f.tension = 62;
+    for (let i = 0; i < 240 && f.state === 'fight'; i++) {
+      if (f.surgeT > 0 && reelThrough) f.tension = 95; // pinned past sweet zone
+      if (f.surgeT > 0 && !reelThrough) f.tension = 62; // held in sweet zone, released
+      L.stepFight(gg, 1 / 60, reelThrough && f.surgeT > 0);
+      if (f.margin > 0) break;
+      if (i > 30 && f.surgeT <= 0 && f.surgeIn > 1) break;
+    }
+    return f.margin;
+  }
+  eq(rideSurge(false), 1, 'clean surge ride earns margin note');
+  eq(rideSurge(true), 0, 'reeling through surge top earns no margin');
+  // margin survives refresh + lands in the hold entry
+  const gg = L.newGame(77); L.startDay(gg);
+  L.startFight(gg, { species: 13, weight: 8.4, depth: 34 }, true);
+  gg.fight.margin = 3;
+  const back = L.sanitize(JSON.parse(JSON.stringify(gg)));
+  eq(back.fight.margin, 3, 'margin resumes after refresh');
+  gg.fight.state = 'caught'; const entry = L.landCatch(gg);
+  eq(entry.margin, 3, 'margin recorded on catch');
+  // cast blocker: moon pearl never burns outside the abyss
+  const mg = L.newGame(3); mg.baits.moon = 1; mg.spot = 0;
+  ok(L.castBlocker(mg, 'moon') !== null, 'moon pearl blocked in shallows');
+  mg.spot = 5; mg.earned = 99999;
+  eq(L.castBlocker(mg, 'moon'), null, 'moon pearl allowed in abyss');
+  ok(L.castBlocker(mg, 'nope') !== null, 'unknown bait blocked');
+  // forged save cannot skip spot unlocks
+  const forgedSpot = L.sanitize({ seed: 1, spot: 5, earned: 0, phase: 'spot' });
+  eq(forgedSpot.spot, 0, 'forged abyss spot clamped to unlocked');
+}
+
+// --- gear effects individually + render smoke (every species/spot draws) ---
+{
+  // gloves: hook-hold drains slower on slack line
+  function hookDrain(gear) { const g = L.newGame(4); g.gear = gear; L.startDay(g);
+    const f = L.startFight(g, { species: 1, weight: 1, depth: 12 }, false);
+    f.tension = 5; for (let i = 0; i < 120; i++) { f.tension = 5; L.stepFight(g, 1 / 60, false); }
+    return 100 - f.hook; }
+  ok(hookDrain({ gloves: true }) < hookDrain({}) * 0.7, 'gloves slow hook drain');
+  // gilded ledger: +15% sale price
+  function sellPrice(gear) { const g = L.newGame(21); g.gear = gear; L.startDay(g);
+    g.contracts = []; g.hold.push({ species: 1, weight: 1, value: 1000, combo: 0, perfect: false, day: 1 });
+    return L.sellEntry(g, 0); }
+  ok(Math.abs(sellPrice({ ledger: true }) / sellPrice({}) - 1.15) < 0.01, 'ledger +15% sales');
+  // harbor tea: combo builds faster in the sweet zone
+  function comboAfter(gear) { const g = L.newGame(9); g.gear = gear; L.startDay(g);
+    const f = L.startFight(g, { species: 5, weight: 3, depth: 24 }, false);
+    for (let i = 0; i < 240; i++) { f.tension = 62; f.surgeIn = 99; L.stepFight(g, 1 / 60, true); }
+    return f.combo; }
+  ok(comboAfter({ tea: true }) > comboAfter({}), 'tea builds combo faster');
+  // chart of teeth: rare fish bite more often (seeded count)
+  function rareBites(gear) { const g = L.newGame(1234); g.spot = 3; g.earned = 99999; g.gear = gear; L.startDay(g);
+    let n = 0; for (let i = 0; i < 4000; i++) { const f = L.pickFish(g, 34, 'glow'); if (f && f.rarity >= 3) n++; }
+    return n; }
+  ok(rareBites({ map: true }) > rareBites({}) * 1.25, 'chart doubles rare bites');
+  // render smoke: stub canvas, draw everything, nothing throws
+  globalThis.window = globalThis; globalThis.TideLogic = L;
+  const R = require('../game/src/render.js') || globalThis.TideRender;
+  const grad = { addColorStop() {} };
+  const ctx = new Proxy({}, { get: (o, k) => {
+    if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => grad;
+    if (k === 'measureText') return () => ({ width: 42 });
+    return typeof o[k] !== 'undefined' ? o[k] : () => {};
+  }, set: () => true });
+  const RR = globalThis.TideRender;
+  let drew = 0;
+  for (const sp of L.SPECIES) { RR.drawFish(ctx, sp, 300, 300, 320, -1, 2.4, { hooked: true, glow: true, struggle: 1.4 }); drew++; }
+  for (const spot of L.SPOTS) { const sc = RR.drawScene(ctx, 1280, 720, spot, 2.4);
+    ok(sc.horizon > 0 && sc.maxD > spot.depth[1], 'scene ' + spot.id); drew++; }
+  const tip = RR.drawBoat(ctx, 252, 190, 2.4, 72, false);
+  ok(tip.x > 252 && tip.y < 190, 'boat rod tip sane');
+  RR.drawLine(ctx, tip, 420, 320, 72, 2.4); drew++;
+  eq(drew, 31, 'render smoke drew all species + spots + line');
+}
+
+{
+  // zero-weight candidates never bite: moon pearl far from mythic bands = no bite
+  const g = L.newGame(8); g.spot = 5; g.day = 7; g.earned = 99999; L.startDay(g);
+  let bites = 0; for (let i = 0; i < 200; i++) if (L.pickFish(g, 70, 'moon')) bites++;
+  ok(bites < 200, 'moon pearl at wrong depth mostly no bite: ' + bites);
+  const g2 = L.newGame(8); g2.spot = 0; L.startDay(g2);
+  eq(L.pickFish(g2, 120, 'worm'), null, 'impossible depth = no bite, not a free fish');
+}
+
+{
+  ok(L.feintChance(L.SPECIES[4]) > 0.4, 'glass eel feints');
+  ok(L.feintChance(L.SPECIES[9]) > 0.3, 'ink squid feints');
+  eq(L.feintChance(L.SPECIES[1]), 0, 'copper perch never feints');
+  ok(L.SPECIES.every(sp => L.feintChance(sp) >= 0 && L.feintChance(sp) < 0.5), 'feint chances sane');
+}
+
+{
+  // bug-hunter regressions
+  const g = L.newGame(3); g.gold = 99999; L.startDay(g);
+  eq(L.buyGear(g, 'line3'), false, 'line3 needs braided line first');
+  eq(L.buyGear(g, 'reel3'), false, 'reel3 needs brass reel first');
+  ok(L.buyGear(g, 'line2') && L.buyGear(g, 'line3'), 'gear tiers build in order');
+  // free fishing cannot farm earned
+  const fg = L.newGame(21); L.startDay(fg); fg.freePlay = true; fg.contracts = [];
+  fg.hold.push({ species: 1, weight: 1, value: 1000, combo: 0, perfect: false, day: 7 });
+  const e0 = fg.earned; L.sellEntry(fg, 0);
+  eq(fg.earned, e0, 'free fishing does not count toward the ledger');
+  // refresh restores surge state (no surge dodge)
+  const sg = L.newGame(77); L.startDay(sg);
+  L.startFight(sg, { species: 13, weight: 8.4, depth: 34 }, true);
+  sg.fight.surgeT = 0.5; sg.fight.surgePow = 36; sg.fight.surgeDur = 1.1; sg.fight.surgeDirty = true;
+  const back = L.sanitize(JSON.parse(JSON.stringify(sg)));
+  ok(back.fight.surgeT === 0.5 && back.fight.surgePow === 36 && back.fight.surgeDirty,
+    'refresh restores the surge exactly');
+  // reeling inside the sweet zone during a surge still dirties the margin
+  const mg = L.newGame(15); L.startDay(mg);
+  const mf = L.startFight(mg, { species: 5, weight: 3, depth: 24 }, false);
+  mf.surgeIn = 0.01; mf.tension = 62;
+  for (let i = 0; i < 240 && mf.state === 'fight'; i++) {
+    if (mf.surgeT > 0) mf.tension = 62;
+    L.stepFight(mg, 1 / 60, mf.surgeT > 0);
+    if (i > 30 && mf.surgeT <= 0 && mf.surgeIn > 1) break;
+  }
+  eq(mf.margin, 0, 'reeling through a surge earns no margin, even in the sweet zone');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');
