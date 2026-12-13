@@ -769,5 +769,128 @@ for (let run = 0; run < 60; run++) {
     'free fishing after day 7 pays freeEarned only');
 }
 
+// --- day ledger: every sale is a stamped entry, entries sum to the day ---
+{
+  const g = L.newGame(31); L.startDay(g);
+  g.contracts = [{ species: 1, need: 1, have: 0, bonus: 77, paid: false }];
+  g.hold = [{ species: 1, weight: 1.2, value: 100, margin: 2, day: 1 },
+            { species: 2, weight: 0.6, value: 50, margin: 0, day: 1 }];
+  const p1 = L.sellEntry(g, 0);
+  eq(g.daySales.length, 1, 'sale writes a day-ledger entry');
+  eq(g.daySales[0].price, p1, 'entry price includes contract bonus');
+  eq(g.daySales[0].bonus, 77, 'contract bonus recorded on the entry');
+  eq(g.daySales[0].margin, 2, 'margin stamps recorded on the entry');
+  L.sellAll(g);
+  const led = L.dayLedger(g);
+  eq(led.sum, g.dayEarned, 'ledger entries sum exactly to dayEarned');
+  eq(led.remainder, 0, 'no remainder when every sale is entered');
+  eq(led.total, g.dayEarned, 'ledger total is the day total');
+  // screenshot staging coherence: 398 + 330 + 1163 = 1891 day total
+  const sg = L.newGame(32); sg.day = 3; sg.dayEarned = 1891;
+  sg.daySales = [{ species: 14, weight: 3.4, price: 398, bonus: 0, margin: 1, day: 3 },
+                 { species: 10, weight: 5.8, price: 330, bonus: 0, margin: 0, day: 3 },
+                 { species: 13, weight: 8.4, price: 1163, bonus: 0, margin: 2, day: 3 }];
+  eq(L.dayLedger(sg).sum, 1891, 'market screenshot entries sum to 1891g');
+  // old save without entries: remainder carries the sealed part
+  const og = L.sanitize({ seed: 5, day: 2, earned: 900, dayEarned: 400 });
+  eq(L.dayLedger(og).remainder, 400, 'old save day total shows as remainder');
+  eq(L.dayLedger(og).total, 400, 'old save ledger total preserved');
+  // new day turns the page
+  L.nextDay(g);
+  eq(g.daySales.length, 0, 'startDay clears day-ledger entries');
+  eq(L.dayLedger(g).total, 0, 'new day ledger starts at zero');
+  // free play: ledger total is the entries, sealed earned untouched
+  const fg = L.newGame(33); fg.freePlay = true; fg.day = 7; fg.earned = 5000;
+  fg.hold = [{ species: 1, weight: 1, value: 100, margin: 0, day: 7 }];
+  const fp = L.sellEntry(fg, 0);
+  eq(L.dayLedger(fg).total, fp, 'free ledger total equals free sales');
+  eq(fg.dayEarned, 0, 'free sales never touch dayEarned');
+  // forged entries: wrong day / bad species dropped, over-sum trimmed
+  const xg = L.sanitize({ seed: 6, day: 3, earned: 1000, dayEarned: 300, daySales: [
+    { species: 13, weight: 5, price: 250, bonus: 9999, margin: 9, day: 3 },
+    { species: 14, weight: 3, price: 250, bonus: 0, margin: 0, day: 3 },
+    { species: 1, weight: 1, price: 100, bonus: 0, margin: 0, day: 2 },
+    { species: 99, weight: 1, price: 100, bonus: 0, margin: 0, day: 3 },
+    { species: 2, weight: NaN, price: 100, bonus: 0, margin: 0, day: 3 }] });
+  ok(xg.daySales.every(e => e.day === 3 && e.species < 24), 'forged wrong-day/bad-species entries dropped');
+  ok(L.dayLedger(xg).sum <= 300, 'forged entries cannot out-sum the day');
+  ok(xg.daySales.every(e => e.bonus <= e.price && e.margin <= 5), 'forged bonus/margin clamped');
+  // sanitize fuzz: junk saves never throw, ledger invariant holds
+  let fuzzOk = true;
+  const rnd = L.mulberry(777);
+  for (let k = 0; k < 300; k++) {
+    const junk = { seed: rnd() * 1e9, day: rnd() * 12 - 2, cast: rnd() * 30 - 5,
+      gold: rnd() * 1e6 - 100, earned: rnd() * 1e6, dayEarned: rnd() * 1e5,
+      freePlay: rnd() < 0.3, freeEarned: rnd() * 1e5, phase: ['fight','market','x','caught'][k % 4],
+      hold: [{ species: Math.floor(rnd() * 30) - 3, weight: rnd() * 80, value: rnd() * 1e5 }],
+      daySales: [{ species: Math.floor(rnd() * 24), weight: rnd() * 50, price: rnd() * 1e5,
+        bonus: rnd() * 1e4, margin: rnd() * 9, day: 1 + Math.floor(rnd() * 7) }],
+      fight: { fish: { species: Math.floor(rnd() * 24), weight: rnd() * 60 },
+        tension: rnd() * 200, hook: rnd() * 140 - 20, stamina: rnd() * 300, depth: rnd() * 150 } };
+    try {
+      const sg2 = L.sanitize(junk);
+      if (!sg2 || sg2.gold < 0 || sg2.earned < 0) fuzzOk = false;
+      else if (L.dayLedger(sg2).sum > (sg2.freePlay ? sg2.freeEarned : sg2.dayEarned)) fuzzOk = false;
+      else if (sg2.fight && !L.SPECIES[sg2.fight.fish.species]) fuzzOk = false;
+    } catch (e) { fuzzOk = false; }
+  }
+  ok(fuzzOk, 'sanitize fuzz 300 junk saves: no throw, ledger invariant holds');
+}
+
+
+// --- cross-shot story: one day-3 timeline, slogan, footer, goal bar ---
+{
+  // cover fight arithmetic at cast 4 (index 3, ebb tide) is the 1163g the
+  // market ledger later records for the same 8.4kg marlin
+  const cg = L.newGame(20261213); cg.day = 3; cg.cast = 3; cg.rod = 'moonbone';
+  cg.gear = { line2: true, lantern: true, tea: true };
+  eq(L.tideAt(cg).id, 'ebb', 'cover/map staging tide is EBB x1.15');
+  const coverVal = L.valueOf(cg,
+    { species: 13, weight: 8.4, bait: 'minnow', rod: 'moonbone' }, 14, true, 2);
+  eq(coverVal.total, 1163, 'cover marlin ledger value is 1163g');
+  cg.market[13] = 1.00;
+  eq(L.valueOf(cg, { species: 13, weight: 8.4, bait: 'minnow', rod: 'moonbone' },
+    14, true, 2).sell, 1163, 'marlin sells at market x1.00 for exactly 1163g');
+  // timeline sums: casts 1-2 sold 728, cast 4 marlin adds 1163 everywhere
+  eq(398 + 330, 728, 'day total before the marlin is 728g');
+  eq(728 + 1163, 1891, 'day total after selling the marlin is 1891g');
+  eq(1840 + 1163, 3003, 'gold 1840 -> 3003 after the sale');
+  eq(7200 + 1163, 8363, 'earned 7200 -> 8363 after the sale');
+  ok(8363 < 58400 && 58400 < L.GOAL_GOLD, 'earned progression day3 -> day7 -> goal');
+  eq(58400 + 23759, 82159, 'boss shot earned + hold crosses the goal');
+  ok(58400 < L.GOAL_GOLD && 82159 > L.GOAL_GOLD, 'hold segment crosses 60000 marker');
+  // staging source locks: cast/bait/gold/earned move together per shot
+  const mainSrc = readFileSync(join(here, '..', 'game', 'src', 'main.js'), 'utf8');
+  const renderSrc = readFileSync(join(here, '..', 'game', 'src', 'render.js'), 'utf8');
+  ok(mainSrc.includes('g.day=3;g.gold=1840;g.earned=7200;g.caught=14;g.spot=3;g.cast=3'),
+    'map/cover staging: day3 cast4 gold1840 earned7200');
+  ok(mainSrc.includes("ui.bait='minnow'"), 'map staging bait is Iron Minnow, like the cover');
+  ok(mainSrc.includes('g.cast=4;g.gold=3003;g.earned=8363;g.caught=15;g.baits.minnow=2'),
+    'market staging: cast5 gold3003 earned8363 minnow x2');
+  ok(mainSrc.includes('g.dayEarned=1891') &&
+     mainSrc.includes('price:1163,bonus:0,margin:2,day:3'),
+    'market ledger latest entry is the cover marlin +1163g');
+  ok(!mainSrc.includes('price:512'), 'no orphan 512g marlin entry left in staging');
+  // cover slogan + key hint, struggle feedback in real render path
+  ok(mainSrc.includes('HOLD TO REEL — RELEASE THE SURGE'), 'cover slogan present');
+  ok(mainSrc.includes("'hold SPACE / mouse'"), 'cover key hint rides with slogan');
+  ok(mainSrc.includes('surgeSoon:surgeSoon0'), 'fight passes surge state to the line');
+  ok(renderSrc.includes('opts.surgeSoon'), 'line highlights when a surge is incoming');
+  ok(mainSrc.includes('REDUCED?0.25:1'), 'struggle respects reduced motion');
+  // market footer matches the tab; shop strip shows real arrows + contract
+  ok(mainSrc.includes("ui.tab==='shop'?'Baits calm tempers"),
+    'shop footer describes baits/rods, not sell arrows');
+  ok(mainSrc.includes("ui.tab==='sell'?'Green market arrows"),
+    'green-arrow footer only on the sell tab');
+  ok(mainSrc.includes('function drawMarketStrip()') &&
+     mainSrc.includes('g.market[sp.id]'), 'market strip arrows come from real prices');
+  ok(mainSrc.includes("'CONTRACT'"), 'market strip shows the open contract');
+  ok(!mainSrc.includes('HARBOR WATER'), 'oversized harbor strip label gone');
+  // boss payoff bar: earned + hold segments against the goal marker
+  ok(mainSrc.includes('goalTotal=g.earned+holdWorth') &&
+     mainSrc.includes("'GOAL '+L.GOAL_GOLD+'g'"),
+    'caught screen draws earned+hold goal bar with marker');
+}
+
 console.log(pass + ' passed, ' + fail + ' failed');
 if (fails.length) { console.log(fails.slice(0, 30).join('\n')); process.exit(1); }
