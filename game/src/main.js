@@ -1,0 +1,615 @@
+// TIDE LEDGER — screens, input, animation. Rules live in logic.js, art in render.js.
+(function(){'use strict';
+var L=window.TideLogic,R=window.TideRender,A=window.TideAudio;
+var cv=document.getElementById('cv'),c=cv.getContext('2d');
+var W=1280,H=720;cv.width=W;cv.height=H;
+var params=new URLSearchParams(location.search),SHOT=params.get('shot');
+var SAVE_KEY='tideledger-v3';
+var g=null,ui={screen:'title',bait:'worm',aimDepth:16,waitT:0,biteAt:0,biteWindow:0,fish:null,
+ perfect:false,reeling:false,particles:[],floaters:[],shake:0,flash:0,tab:'sell',help:false,
+ logOpen:false,msg:'',msgT:0,castAnim:0,saveT:0,reelSnd:0,hookFlash:0};
+var buttons=[],mouse={x:0,y:0,down:false},T=0,lastTs=0;
+
+function save(){if(SHOT||!g)return;try{localStorage.setItem(SAVE_KEY,JSON.stringify(g));}catch(e){}}
+function load(){try{var raw=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');return L.sanitize(raw);}catch(e){return null;}}
+function newVoyage(){g=L.newGame((Math.random()*1e9)>>>0);L.startDay(g);ui.screen='spot';save();}
+function toast(m){ui.msg=m;ui.msgT=3.2;}
+function burst(x,y,n,color,spd){for(var i=0;i<n;i++){var a=Math.random()*6.28,s=(0.3+Math.random())*(spd||160);
+ ui.particles.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-60,life:0.7+Math.random()*0.6,t:0,color:color,r:2+Math.random()*3.5});}}
+function floater(x,y,text,color,size){ui.floaters.push({x:x,y:y,text:text,color:color||'#ffe9a8',size:size||30,t:0});}
+
+// ---------- shot staging (real renders of the game's own code) ----------
+function stageShot(kind){
+ g=L.newGame(20261213);g.day=3;g.gold=1840;g.earned=4600;g.caught=31;g.spot=3;g.cast=2;
+ g.gear={line2:true,lantern:true,tea:true};g.baits={worm:8,glow:5,fruit:4,meat:3,moon:1};
+ L.rollMarket(g);L.rollContracts(g);
+ g.dayEarned=10840;g.hold=[{species:13,weight:8.4,combo:14,perfect:true,day:3},
+         {species:14,weight:3.1,combo:6,perfect:false,day:3},
+         {species:10,weight:5.2,combo:9,perfect:false,day:3}];
+ g.hold.forEach(function(e){e.value=L.valueOf(g,{species:e.species,weight:e.weight},e.combo,e.perfect).total;});
+ g.log={0:4,1:3,5:2,8:2,10:1,13:1,14:1};
+ if(kind==='cover'){ui.screen='fight';
+   var fish={species:13,weight:8.4,depth:34};
+   var f=L.startFight(g,fish,true);f.depth=18;f.tension=72;f.combo=14;f.sweetTime=14;
+   f.stamina=Math.round(f.maxStamina*0.42);f.hook=92;f.surgeIn=1.2;ui.bait='meat';}
+ else if(kind==='map'){ui.screen='spot';g.phase='spot';}
+ else if(kind==='reward'){ui.screen='market';g.phase='market';ui.tab='sell';}
+ else if(kind==='settle'){g.day=7;g.spot=5;g.earned=48600;g.gold=12900;
+   g.lastCatch={species:23,weight:44.6,combo:21,perfect:true,day:7};g.lastCatch.value=L.valueOf(g,{species:23,weight:44.6},21,true).total;g.won=true;
+   ui.screen='caught';g.phase='caught';}
+ T=2.4;
+}
+
+// ---------- flow ----------
+function gotoAim(){
+ var totalBaits=L.BAITS.reduce(function(a,b){return a+g.baits[b.id];},0);
+ if(totalBaits===0&&g.gold<4&&!g.hold.length){g.baits.worm+=3;toast('The harbor keeper slips you 3 worms. Fish on.');}
+ if(g.cast>=L.castsToday(g)){ui.screen='market';g.phase='market';return;}
+ var spot=L.SPOTS[g.spot];ui.aimDepth=Math.round((spot.depth[0]+spot.depth[1])/2);
+ if(!g.baits[ui.bait]){var avail=L.BAITS.filter(function(b){return g.baits[b.id]>0;});
+   if(avail.length)ui.bait=avail[0].id;}
+ ui.screen='aim';g.phase='aim';}
+function cast(){
+ if(!g.baits[ui.bait]){A.sfx.deny();toast('No '+ui.bait+' bait left — buy more at the market (M).');return;}
+ g.baits[ui.bait]--;ui.castAnim=1;A.sfx.cast();
+ var bait=L.BAITS.filter(function(b){return b.id===ui.bait;})[0];
+ var sp=L.pickFish(g,ui.aimDepth,bait.tag);
+ ui.fish=sp?L.makeCatch(g,sp,ui.aimDepth):null;
+ ui.waitT=0;ui.biteAt=1.6+Math.random()*2.6-(L.tideAt(g).id==='flow'?0.7:0);
+ ui.biteWindow=0;ui.screen='wait';g.phase='wait';save();
+ setTimeout(function(){A.sfx.splash();},260);
+}
+function hookAttempt(){
+ if(ui.screen!=='wait')return;
+ if(ui.biteWindow>0&&ui.fish){
+   var windowLen=0.9*(g.gear.net?1.6:1);
+   ui.perfect=ui.biteWindow>windowLen-0.35*(g.gear.net?1.6:1);
+   L.startFight(g,ui.fish,ui.perfect);ui.screen='fight';A.sfx.hook();ui.shake=7;ui.flash=0.25;
+   floater(W*0.58,H*0.34,ui.perfect?'PERFECT HOOK ×1.25':'HOOKED!',ui.perfect?'#7dffb0':'#ffe9a8',ui.perfect?40:34);
+   burst(W*0.58,H*0.42,26,'#bfefff',220);save();
+ }else{ // struck too early / nothing there
+   A.sfx.splash();toast(ui.fish?'Too soon — it spooked! Wait for the !':'Nothing bit. Try another depth or bait.');
+   resolveCast(null);
+ }
+}
+function resolveCast(kind){
+ ui.fish=null;ui.reeling=false;A.setTension(0);
+ var next=L.endCast(g);save();
+ ui.screen=next==='market'?'market':'spot';
+ if(next==='market')toast('Day '+g.day+' casts done — sell the hold, then sleep.');
+}
+function fightResolved(){
+ var f=g.fight;if(!f)return;
+ if(f.state==='caught'){var e=L.landCatch(g);var sp=L.SPECIES[e.species];
+   A.sfx.caught(sp.rarity);ui.screen='caught';ui.shake=sp.rarity>=3?10:5;ui.flash=0.3;
+   burst(W*0.55,H*0.4,50,sp.rarity>=3?'#ffd98a':'#bfefff',300);save();}
+ else if(f.state==='snapped'){A.sfx.snap();ui.shake=12;toast('LINE SNAPPED at '+Math.round(f.tension)+' tension! Ease off before the limit.');
+   g.fight=null;resolveCast('snapped');}
+ else if(f.state==='escaped'){A.sfx.escape();toast('It shook free — slack line drains hook-hold. Keep tension above 18.');
+   g.fight=null;resolveCast('escaped');}
+}
+
+// ---------- update ----------
+function update(dt){
+ if(ui.help||ui.logOpen)return;
+ T+=dt;if(ui.msgT>0)ui.msgT-=dt;if(ui.castAnim>0)ui.castAnim-=dt*1.4;
+ if(ui.shake>0)ui.shake=Math.max(0,ui.shake-dt*26);if(ui.flash>0)ui.flash-=dt;
+ ui.particles=ui.particles.filter(function(p){p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=340*dt;return p.t<p.life;});
+ ui.floaters=ui.floaters.filter(function(f){f.t+=dt;f.y-=34*dt;return f.t<1.6;});
+ if(SHOT)return;
+ if(ui.screen==='wait'){
+   ui.waitT+=dt;
+   if(ui.biteWindow>0){ui.biteWindow-=dt;
+     if(ui.biteWindow<=0){A.sfx.escape();toast('It stole the bait! Strike on the !');resolveCast(null);}}
+   else if(ui.waitT>=ui.biteAt){
+     if(ui.fish){ui.biteWindow=0.9*(g.gear.net?1.6:1);A.sfx.bite();ui.shake=3;}
+     else{toast('No bite at '+ui.aimDepth+'m. Fish shadow the depth bands on the right.');resolveCast(null);}
+   }
+ }
+ if(ui.screen==='fight'&&g.fight){
+   var ev=L.stepFight(g,Math.min(dt,0.05),ui.reeling);
+   A.setTension(g.fight.tension/L.lineLimit(g));
+   if(ui.reeling){ui.reelSnd-=dt;if(ui.reelSnd<=0){A.sfx.reel();ui.reelSnd=0.09;}}
+   ev.forEach(function(e){
+     if(e==='surge'){A.sfx.surge();ui.shake=Math.max(ui.shake,4);}
+     if(e==='combo'&&g.fight.combo%5===0){A.sfx.combo(g.fight.combo);
+       floater(W*0.60,H*0.30,'COMBO ×'+(1+Math.min(g.fight.combo,40)*0.02).toFixed(2),'#7dffb0',30);}
+     if(e==='hookwarn'){toast('Hook slipping! Reel to tighten the line.');A.sfx.bite();}
+   });
+   if(g.fight.tension>L.lineLimit(g)-14)ui.shake=Math.max(ui.shake,2.5);
+   ui.saveT+=dt;if(ui.saveT>0.6){ui.saveT=0;save();} // refresh resumes mid-fight
+   if(g.fight.state!=='fight')fightResolved();
+ }
+}
+
+// ---------- drawing helpers ----------
+function btn(x,y,w,h,label,action,opts){
+ opts=opts||{};var hover=mouse.x>=x&&mouse.x<=x+w&&mouse.y>=y&&mouse.y<=y+h;
+ buttons.push({x:x,y:y,w:w,h:h,action:action,disabled:opts.disabled});
+ var grad=c.createLinearGradient(0,y,0,y+h);
+ if(opts.disabled){grad.addColorStop(0,'#33424f');grad.addColorStop(1,'#22303c');}
+ else if(opts.primary){grad.addColorStop(0,hover?'#ffb04e':'#ff8a2a');grad.addColorStop(1,hover?'#ff8a2a':'#e56a12');}
+ else{grad.addColorStop(0,hover?'rgba(38,92,124,0.95)':'rgba(16,52,78,0.92)');grad.addColorStop(1,'rgba(8,32,52,0.95)');}
+ R.rr(c,x,y,w,h,12);c.fillStyle=grad;c.fill();
+ c.strokeStyle=opts.primary?'#ffd98a':'rgba(140,220,255,0.5)';c.lineWidth=hover?2.5:1.5;c.stroke();
+ R.txt(c,label,x+w/2,y+h/2+1,opts.size||19,opts.disabled?'#7d8f9c':(opts.primary?'#2a1402':'#eaf7ff'),'center',800);
+ return hover;
+}
+function chip(x,y,text,color){c.font='800 15px "Segoe UI",system-ui,sans-serif';
+ var w=c.measureText(text).width+26;R.rr(c,x,y,w,30,15);
+ c.fillStyle='rgba(6,24,38,0.85)';c.fill();c.strokeStyle=color||'rgba(140,220,255,0.45)';c.lineWidth=1.4;c.stroke();
+ R.txt(c,text,x+w/2,y+16,15,color||'#dff3ff','center',800);return w;}
+function bar(x,y,w,h,frac,color,bg){R.rr(c,x,y,w,h,h/2);c.fillStyle=bg||'rgba(4,16,28,0.8)';c.fill();
+ if(frac>0){R.rr(c,x,y,Math.max(h,w*L.clamp(frac,0,1)),h,h/2);c.fillStyle=color;c.fill();}
+ c.strokeStyle='rgba(180,235,255,0.35)';c.lineWidth=1;R.rr(c,x,y,w,h,h/2);c.stroke();}
+function topBar(){
+ var tide=L.tideAt(g);
+ R.panel(c,14,12,W-28,54,'rgba(5,20,34,0.88)');
+ R.txt(c,'TIDE LEDGER',30,40,24,'#ffd98a','left',900);
+ var x=216;
+ x+=chip(x,24,'DAY '+g.day+' / '+L.DAYS,'#ffe9a8')+10;
+ x+=chip(x,24,'CAST '+Math.min(g.cast+1,L.castsToday(g))+' / '+L.castsToday(g))+10;
+ x+=chip(x,24,tide.icon+' '+tide.name+' ×'+tide.price.toFixed(2),'#7dffb0')+10;
+ x+=chip(x,24,'GOLD '+g.gold+'g','#ffd98a')+10;
+ x+=chip(x,24,'EARNED '+g.earned+' / '+L.GOAL_GOLD+'g')+10;
+ btn(W-316,20,92,38,'LOG (L)',function(){ui.logOpen=!ui.logOpen;},{size:15});
+ btn(W-214,20,92,38,'HELP (H)',function(){ui.help=!ui.help;},{size:15});
+ btn(W-112,20,92,38,A.isMuted()?'SOUND OFF':'SOUND ON',function(){A.toggleMute();},{size:14});
+}
+function coach(text){
+ R.panel(c,24,H-46,780,36,'rgba(5,20,34,0.88)','rgba(255,217,138,0.5)');
+ R.txt(c,text,414,H-27,15.5,'#ffe9c9','center',700);
+}
+function toastDraw(){if(ui.msgT<=0||!ui.msg)return;
+ c.font='800 19px "Segoe UI",system-ui,sans-serif';var w=c.measureText(ui.msg).width+44;
+ R.panel(c,W/2-w/2,76,w,42,'rgba(46,26,8,0.92)','rgba(255,190,110,0.7)');
+ R.txt(c,ui.msg,W/2,98,19,'#ffe2b8','center',800);}
+
+// ---------- screens ----------
+function drawTitle(){
+ var spot=L.SPOTS[3],scene=R.drawScene(c,W,H,spot,T);
+ var tip=R.drawBoat(c,206,scene.horizon+10,T,55,false);
+ var fx=W*0.60,fy=R.depthY(scene,H,42)+Math.sin(T*2)*8;
+ R.drawLine(c,tip,fx-120,fy-14,55,T);
+ R.drawFish(c,L.SPECIES[13],fx,fy,330,-1,T,{hooked:true,struggle:1.4,glow:true});
+ burstFx(fx,fy);
+ R.panel(c,54,86,560,470,'rgba(5,20,34,0.86)','rgba(255,217,138,0.55)');
+ R.txt(c,'TIDE LEDGER',88,150,58,'#ffd98a','left',900);
+ R.txt(c,'Reel the tide. Balance the book.',88,196,24,'#bfe9ff','left',700);
+ R.txt(c,'Every catch is arithmetic you can watch:',88,240,18,'#dff3ff','left',600);
+ R.txt(c,'VALUE = base × weight × tide × combo × perfect',88,272,19,'#7dffb0','left',800);
+ R.txt(c,'Hold the tension in the sweet zone, read the',88,312,18,'#dff3ff','left',600);
+ R.txt(c,'telegraphed surge, and land 24 species across',88,338,18,'#dff3ff','left',600);
+ R.txt(c,'6 spots in 7 days. Earn 40,000g — or take the',88,364,18,'#dff3ff','left',600);
+ R.txt(c,'Moon Leviathan from the Lantern Abyss.',88,390,18,'#dff3ff','left',600);
+ var saved=load();
+ if(saved&&!saved.ended)btn(88,424,240,56,'CONTINUE · DAY '+saved.day,function(){
+   g=saved;ui.screen=g.phase==='fight'?'fight':g.phase==='market'?'market':g.phase==='caught'?'caught':'spot';},{primary:true,size:19});
+ btn(saved&&!saved.ended?344:88,424,240,56,'NEW VOYAGE',function(){A.ensure();newVoyage();},{primary:!(saved&&!saved.ended),size:20});
+ R.txt(c,'Mouse + keyboard · SPACE cast / hook / hold to reel · M market · L log',88,522,15,'#9fc6dd','left',600);
+}
+function burstFx(x,y){if(Math.random()<0.25)burst(x+(Math.random()-0.5)*160,y+(Math.random()-0.5)*60,2,'#bfefff',90);}
+
+function drawSpot(){
+ var spot=L.SPOTS[g.spot],scene=R.drawScene(c,W,H,spot,T);
+ R.drawBoat(c,226,scene.horizon+10,T,8,false);
+ topBar();
+ R.panel(c,24,84,640,520,'rgba(5,20,34,0.88)');
+ R.txt(c,'CHOOSE YOUR WATER',48,118,28,'#ffd98a','left',900);
+ var tide=L.tideAt(g);
+ R.txt(c,tide.icon+' '+tide.name+' — '+tide.blurb+' Prices ×'+tide.price.toFixed(2)+
+   ', fish '+(tide.depthShift>=0?'+':'')+tide.depthShift+'m.',48,150,16,'#7dffb0','left',700);
+ L.SPOTS.forEach(function(s,i){
+   var y=172+i*66,un=L.spotUnlocked(g,i),sel=g.spot===i;
+   R.rr(c,44,y,600,58,12);
+   c.fillStyle=sel?'rgba(255,138,42,0.28)':un?'rgba(18,58,86,0.85)':'rgba(20,30,40,0.8)';c.fill();
+   c.strokeStyle=sel?'#ffb04e':'rgba(140,220,255,0.35)';c.lineWidth=sel?2.5:1.2;c.stroke();
+   buttons.push({x:44,y:y,w:600,h:58,disabled:!un,action:function(){g.spot=i;A.sfx.click();save();}});
+   R.txt(c,(i+1)+'. '+s.name,64,y+20,20,un?'#ffffff':'#8fa5b5','left',800);
+   R.txt(c,un?s.desc+'  ·  '+s.depth[0]+'–'+s.depth[1]+'m':'Locked — earn '+s.unlock+'g total to open (now '+g.earned+'g)',
+     64,y+43,14.5,un?'#bfe9ff':'#7d8f9c','left',600);
+   var here=L.SPECIES.filter(function(sp){return sp.spot===i;});
+   here.forEach(function(sp,j){R.drawFish(c,sp,470+j*44,y+29,38,-1,T+j,{shadow:!un,struggle:0.6});});
+ });
+ // right: big preview of selected spot's richest fish + tide forecast
+ var here=L.SPECIES.filter(function(sp){return sp.spot===g.spot;});
+ var star=here[here.length-1];
+ R.drawFish(c,star,W-280,330,300,-1,T,{glow:true,struggle:0.9});
+ R.txt(c,star.name+' · '+star.base+'g/kg',W-280,428,19,'#ffffff','center',800);
+ R.txt(c,spot.name+' · '+spot.depth[0]+'–'+spot.depth[1]+'m',W-280,454,15,'#bfe9ff','center',700);
+ R.panel(c,W-486,478,412,58,'rgba(5,20,34,0.88)');
+ R.txt(c,'TIDE FORECAST',W-466,497,13,'#9fc6dd','left',800);
+ L.TIDES.forEach(function(td,i){var cur=td.id===tide.id;
+   R.txt(c,td.icon+' '+td.name.split(' ')[0]+' ×'+td.price.toFixed(2),W-466+i*104,520,13.5,cur?'#7dffb0':'#bfe9ff','left',cur?900:600);});
+ btn(W-356,H-176,312,64,'CAST HERE →',function(){A.ensure();gotoAim();},{primary:true,size:24});
+ btn(W-356,H-102,148,48,'MARKET (M)',function(){ui.screen='market';g.phase='market';},{size:16});
+ btn(W-196,H-102,152,48,'SLEEP → DAY '+(g.day+1),function(){sleep();},{size:15,disabled:g.day>=L.DAYS});
+ coach('Pick a spot (1–6), then CAST. Deeper water = richer fish, stronger surges.');
+}
+function sleep(){
+ if(g.hold.length&&!ui.confirmSleep){ui.confirmSleep=true;toast('Hold still has '+g.hold.length+' fish — sell first, or press SLEEP again.');return;}
+ ui.confirmSleep=false;L.nextDay(g);save();
+ ui.screen=g.ended?'end':'spot';
+ if(!g.ended)toast('Day '+g.day+' dawns. New market prices, new contracts.');
+}
+function baitRow(x,y){
+ L.BAITS.forEach(function(b,i){
+   var bx=x+i*196,sel=ui.bait===b.id,n=g.baits[b.id];
+   R.rr(c,bx,y,184,64,12);
+   c.fillStyle=sel?'rgba(255,138,42,0.32)':'rgba(10,40,62,0.9)';c.fill();
+   c.strokeStyle=sel?'#ffb04e':'rgba(140,220,255,0.4)';c.lineWidth=sel?2.5:1.2;c.stroke();
+   buttons.push({x:bx,y:y,w:184,h:64,action:function(){ui.bait=b.id;A.sfx.click();}});
+   R.txt(c,(i+1)+' '+b.name,bx+14,y+20,17,n?'#fff':'#8fa5b5','left',800);
+   R.txt(c,'× '+n+'  ·  '+b.tag,bx+14,y+44,14.5,n?'#7dffb0':'#ff9a7a','left',700);
+ });
+}
+function drawAimWait(){
+ var spot=L.SPOTS[g.spot],scene=R.drawScene(c,W,H,spot,T);
+ var tip=R.drawBoat(c,226,scene.horizon+10,T,ui.screen==='wait'?18:6,ui.castAnim>0);
+ topBar();
+ var fx=W*0.60,depth=ui.aimDepth,fy=R.depthY(scene,H,depth);
+ if(ui.screen==='aim'){
+   // depth ruler + target
+   c.strokeStyle='rgba(255,217,138,0.85)';c.setLineDash([8,7]);c.lineWidth=2;
+   c.beginPath();c.moveTo(360,fy);c.lineTo(W-70,fy);c.stroke();c.setLineDash([]);
+   R.panel(c,fx-118,fy-66,236,52,'rgba(46,26,8,0.92)','rgba(255,190,110,0.8)');
+   R.txt(c,'TARGET '+depth+'m',fx,fy-40,26,'#ffd98a','center',900);
+   // species whose band covers target
+   var tide=L.tideAt(g);
+   var here=L.SPECIES.filter(function(sp){return sp.spot===g.spot&&
+     depth>=sp.dLo+tide.depthShift-4&&depth<=sp.dHi+tide.depthShift+4;});
+   here.slice(0,4).forEach(function(sp,i){
+     R.drawFish(c,sp,W*0.44+i*190,R.depthY(scene,H,(sp.dLo+sp.dHi)/2+tide.depthShift)+Math.sin(T*1.7+i*2)*7,
+       120+sp.rarity*16,-1,T+i,{struggle:0.7});
+     R.txt(c,sp.name+' · '+sp.base+'g/kg',W*0.44+i*190,R.depthY(scene,H,(sp.dLo+sp.dHi)/2+tide.depthShift)+52,14,'#dff3ff','center',700);
+   });
+   R.panel(c,24,H-196,W-48,104,'rgba(5,20,34,0.9)');
+   R.txt(c,'BAIT — match the tag to the fish you want (keys 1–5).  ↑↓ / mouse sets depth.',44,H-172,16,'#bfe9ff','left',700);
+   baitRow(44,H-156);
+   btn(W-330,H-276,286,68,'CAST!  (SPACE)',function(){cast();},{primary:true,size:26});
+   btn(24,84,150,46,'← SPOTS',function(){ui.screen='spot';g.phase='spot';},{size:16});
+   coach('Depth + bait decide the bite. The tide shifts every band — check the forecast.');
+ }else{ // wait
+   var bobY=scene.horizon+Math.sin(T*2.4)*4;
+   R.drawLine(c,tip,fx,bobY,ui.biteWindow>0?46:14,T);
+   c.fillStyle='#ff5a3c';c.beginPath();c.arc(fx,bobY,11,0,7);c.fill();
+   c.fillStyle='#fff';c.beginPath();c.arc(fx,bobY-4,11,Math.PI,0);c.fill();
+   c.strokeStyle='rgba(190,240,255,0.6)';c.lineWidth=2;
+   c.beginPath();c.ellipse(fx,bobY+4,26+Math.sin(T*3)*6,7,0,0,7);c.stroke();
+   if(ui.fish){var sp=L.SPECIES[ui.fish.species];
+     var approach=L.clamp(ui.waitT/Math.max(0.1,ui.biteAt),0,1);
+     var sx=fx+330-approach*250,sy=fy+Math.sin(T*3)*8;
+     R.drawFish(c,sp,sx,sy,150+sp.rarity*22,-1,T,{shadow:ui.biteWindow<=0,struggle:ui.biteWindow>0?1.6:0.7,hooked:ui.biteWindow>0});
+     if(ui.biteWindow>0){R.drawLine(c,{x:fx,y:bobY},sx-60,sy-10,50,T);}
+   }
+   if(ui.biteWindow>0){
+     var pulse=1+Math.sin(T*18)*0.12;
+     c.save();c.translate(fx,bobY-96);c.scale(pulse,pulse);
+     R.txt(c,'!',0,0,84,'#ffcf3f','center',900);c.restore();
+     btn(W/2-190,H-170,380,78,'HOOK IT!  (SPACE)',function(){hookAttempt();},{primary:true,size:30});
+     coach('STRIKE NOW — the first 0.35s is a PERFECT HOOK worth ×1.25.');
+   }else{
+     R.panel(c,W/2-300,H-168,600,62,'rgba(5,20,34,0.88)');
+     R.txt(c,'The bobber drifts at '+depth+'m… watch the shadow.',W/2,H-137,20,'#dff3ff','center',700);
+     coach('Wait for the ! — striking early spooks the fish and burns the cast.');
+   }
+ }
+}
+function drawFight(){
+ var f=g.fight,sp=L.SPECIES[f.fish.species],spot=L.SPOTS[g.spot];
+ var scene=R.drawScene(c,W,H,spot,T);
+ var tip=R.drawBoat(c,252,scene.horizon+10,T,f.tension,ui.reeling);
+ topBar();
+ var fx=W*0.555,fy=R.depthY(scene,H,Math.max(2,f.depth));
+ fy=Math.min(fy,H-215);
+ var len=250+sp.rarity*34+f.fish.weight*2.2;
+ R.drawLine(c,tip,fx-len*0.5,fy+len*0.02,f.tension,T);
+ // visible hook in the mouth + spray
+ c.strokeStyle='#e8f2fa';c.lineWidth=3;c.beginPath();
+ c.arc(fx-len*0.5,fy+len*0.05,9,Math.PI*0.9,Math.PI*2.15);c.stroke();
+ c.strokeStyle='rgba(210,245,255,0.85)';c.lineWidth=2.4;
+ for(var spI=0;spI<7;spI++){var sa=-0.4-spI*0.32,sr=len*0.16+((spI*37)%23);
+   c.beginPath();c.arc(fx-len*0.46,fy-len*0.05,sr,sa,sa+0.22);c.stroke();}
+ R.drawFish(c,sp,fx,fy,len,-1,T,{hooked:true,struggle:1+f.tension/70,glow:sp.rarity>=3});
+ if(Math.random()<0.3)burst(fx-len*0.4,fy,1,'#dff6ff',70);
+ var v=L.valueOf(g,f.fish,f.combo,f.perfect),lim=L.lineLimit(g),sw=L.sweetZone(g);
+ // right ledger panel — the calculable heart
+ R.panel(c,W-372,84,348,352,'rgba(5,20,34,0.9)','rgba(255,217,138,0.55)');
+ R.txt(c,sp.name.toUpperCase(),W-198,116,23,'#ffffff','center',900);
+ R.txt(c,L.RARITY[sp.rarity]+' · '+f.fish.weight.toFixed(1)+' kg · '+sp.base+'g/kg',W-198,144,15.5,'#bfe9ff','center',700);
+ R.txt(c,'EST. VALUE',W-198,178,15,'#9fc6dd','center',800);
+ R.txt(c,v.total+'g',W-198,220,56,'#7dffb0','center',900);
+ R.txt(c,sp.base+'g/kg × '+f.fish.weight.toFixed(1)+'kg × tide '+v.tide.toFixed(2),W-198,252,15,'#dff3ff','center',600);
+ R.txt(c,'× combo '+v.comboMult.toFixed(2)+(f.perfect?' × perfect 1.25':''),W-198,274,15,'#7dffb0','center',700);
+ R.txt(c,'FISH STAMINA',W-348,292,14,'#9fc6dd','left',800);
+ bar(W-348,304,300,17,f.stamina/f.maxStamina,'#ff8a2a');
+ R.txt(c,Math.ceil(f.stamina)+' / '+f.maxStamina,W-198,330,14,'#ffd9b0','center',700);
+ R.txt(c,'HOOK-HOLD',W-348,354,14,'#9fc6dd','left',800);
+ bar(W-348,366,300,15,f.hook/100,f.hook<35?'#ff5a3c':'#4ecbff');
+ var tg=L.telegraph(g,f);
+ var warn=f.surgeT>0;
+ R.rr(c,W-348,392,300,34,10);
+ c.fillStyle=warn?'rgba(255,70,40,0.85)':'rgba(255,180,60,0.22)';c.fill();
+ c.strokeStyle=warn?'#ffb0a0':'#ffcf7a';c.lineWidth=1.6;c.stroke();
+ R.txt(c,warn?'SURGE +'+Math.round(f.surgePow)+' — EASE OFF!':
+   (!g.gear.lantern&&tg.in>1.6)?'SURGE BREWING… (lantern reads it sooner)':'SURGE +'+tg.pow+' IN '+tg.in.toFixed(1)+'s',
+   W-198,410,17,warn?'#ffffff':'#ffd98a','center',900);
+ // depth + combo chips under the boat (angler stays visible)
+ var dx=24;dx+=chip(dx,238,'DEPTH '+f.depth.toFixed(0)+'m → 0m','#ffffff')+10;
+ chip(dx,238,'COMBO ×'+v.comboMult.toFixed(2),'#7dffb0');
+ // tension bar, bottom — huge, redundant encoding
+ var bx=90,bw=W-420,by=H-128;
+ R.panel(c,64,by-46,bw+52,118,'rgba(5,20,34,0.92)','rgba(140,220,255,0.5)');
+ R.txt(c,'LINE TENSION',bx,by-24,16,'#9fc6dd','left',800);
+ var inSweet=f.tension>=sw[0]&&f.tension<=sw[1];
+ R.txt(c,Math.round(f.tension)+' / '+lim+(inSweet?'  SWEET!':f.tension>lim-16?'  DANGER!':f.tension<18?'  SLACK!':''),
+   bx+bw,by-24,26,inSweet?'#7dffb0':f.tension>lim-16?'#ff7a5c':'#ffffff','right',900);
+ R.rr(c,bx,by,bw,34,17);c.fillStyle='rgba(4,16,28,0.9)';c.fill();
+ var sx1=bx+bw*sw[0]/lim,sx2=bx+bw*sw[1]/lim;
+ c.fillStyle='rgba(70,230,140,0.5)';c.fillRect(sx1,by,sx2-sx1,34);
+ c.fillStyle='rgba(255,70,40,0.55)';c.fillRect(bx+bw*(lim-14)/lim,by,bw*14/lim,34);
+ var tw=bw*L.clamp(f.tension/lim,0,1);
+ var tg2=c.createLinearGradient(bx,0,bx+bw,0);
+ tg2.addColorStop(0,'#4ecbff');tg2.addColorStop(sw[0]/lim,'#46e68c');tg2.addColorStop(sw[1]/lim,'#ffcf3f');tg2.addColorStop(1,'#ff4630');
+ R.rr(c,bx,by,Math.max(34,tw),34,17);c.fillStyle=tg2;c.fill();
+ c.strokeStyle='rgba(255,255,255,0.65)';c.lineWidth=1.6;R.rr(c,bx,by,bw,34,17);c.stroke();
+ var proj=L.clamp(f.tension+tg.pow,0,lim),px=bx+bw*proj/lim;
+ c.strokeStyle='#ffcf3f';c.lineWidth=3;c.setLineDash([5,4]);
+ c.beginPath();c.moveTo(px,by-8);c.lineTo(px,by+42);c.stroke();c.setLineDash([]);
+ R.txt(c,'surge → '+Math.round(proj),px-8,by+17,13,'#2a1402','right',900);
+ [sw[0],sw[1]].forEach(function(vv){var tx=bx+bw*vv/lim;
+   c.strokeStyle='#bfffd9';c.lineWidth=2.4;c.beginPath();c.moveTo(tx,by);c.lineTo(tx,by+34);c.stroke();
+   R.txt(c,''+vv,tx,by+52,13,'#7dffb0','center',800);});
+ R.txt(c,'0',bx,by+52,13,'#9fc6dd','left',700);
+ R.txt(c,'SWEET '+sw[0]+'–'+sw[1],(sx1+sx2)/2,by+52,13,'#7dffb0','center',800);
+ R.txt(c,'SNAP '+lim,bx+bw,by+52,13,'#ff9a7a','right',800);
+ btn(W-300,by-46,236,118,ui.reeling?'REELING…':'HOLD TO REEL',function(){},{primary:true,size:26});
+ R.txt(c,'hold SPACE / mouse',W-182,by+60,14,'#ffe2b8','center',600);
+ coach('Hold to reel, release through surges. Sweet zone builds combo; slack shakes the hook.');
+}
+function drawCaught(){
+ var e=g.lastCatch,sp=L.SPECIES[e.species],spot=L.SPOTS[g.spot];
+ var scene=R.drawScene(c,W,H,spot,T);
+ R.drawBoat(c,226,scene.horizon+10,T,10,false);
+ topBar();
+ var cx=W*0.64,cy=H*0.42;
+ var glow=c.createRadialGradient(cx,cy,10,cx,cy,330);
+ glow.addColorStop(0,'hsla('+sp.hue+',95%,70%,0.5)');glow.addColorStop(1,'hsla('+sp.hue+',95%,70%,0)');
+ c.fillStyle=glow;c.beginPath();c.arc(cx,cy,330,0,7);c.fill();
+ R.drawFish(c,sp,cx,cy,360+sp.rarity*22,-1,T,{hooked:true,struggle:0.8,glow:true});
+ if(Math.random()<0.4)burst(cx+(Math.random()-0.5)*380,cy+(Math.random()-0.5)*150,2,'#ffd98a',110);
+ R.panel(c,54,120,470,430,'rgba(5,20,34,0.92)','rgba(255,217,138,0.65)');
+ R.txt(c,sp.rarity===6?'★ BOSS LANDED!':'CAUGHT!',84,168,34,'#ffd98a','left',900);
+ R.txt(c,sp.name,84,214,30,'#ffffff','left',900);
+ R.txt(c,L.RARITY[sp.rarity]+' · '+e.weight.toFixed(1)+' kg'+(e.perfect?' · PERFECT HOOK':''),84,248,17,'#bfe9ff','left',700);
+ var tide=L.tideAt(g);
+ var lines=[['Base price',sp.base+'g/kg'],['Weight','× '+e.weight.toFixed(1)+' kg'],
+   ['Tide '+tide.name,'× '+tide.price.toFixed(2)],['Combo ('+e.combo+' sweet-sec)','× '+(1+Math.min(e.combo,40)*0.02).toFixed(2)],
+   ['Perfect hook',e.perfect?'× 1.25':'—']];
+ lines.forEach(function(ln,i){R.txt(c,ln[0],84,292+i*34,17,'#dff3ff','left',600);
+   R.txt(c,ln[1],494,292+i*34,17,'#ffffff','right',800);});
+ c.strokeStyle='rgba(255,217,138,0.6)';c.beginPath();c.moveTo(84,462);c.lineTo(494,462);c.stroke();
+ R.txt(c,'LEDGER VALUE',84,492,17,'#9fc6dd','left',800);
+ R.txt(c,e.value+'g',494,494,40,'#7dffb0','right',900);
+ R.txt(c,'In the hold: '+g.hold.length+' fish · earned '+g.earned+' / '+L.GOAL_GOLD+'g toward the goal.',84,528,14.5,'#bfe9ff','left',600);
+ btn(W-386,H-150,330,68,g.cast+1>=L.castsToday(g)?'TO MARKET →':'NEXT CAST →',function(){
+   resolveCast('caught');},{primary:true,size:25});
+ coach(sp.rarity===6?'The old keeper of the books is yours. The ledger balances.':
+   'Sell at the market when its price arrow is green — or hold for a contract.');
+}
+function drawMarket(){
+ var spot=L.SPOTS[g.spot],scene=R.drawScene(c,W,H,spot,T);
+ c.fillStyle='rgba(3,12,22,0.55)';c.fillRect(0,0,W,H);
+ topBar();
+ R.panel(c,24,84,W-48,H-150,'rgba(5,20,34,0.94)');
+ R.txt(c,'HARBOR MARKET — what the day was worth',48,120,27,'#ffd98a','left',900);
+ R.txt(c,'Day '+g.day+' earned so far: '+g.dayEarned+'g · total '+g.earned+' / '+L.GOAL_GOLD+'g · gold '+g.gold+'g',
+   48,150,16,'#bfe9ff','left',700);
+ [['sell','SELL HOLD'],['shop','SHOP'],['log','LOGBOOK']].forEach(function(tb,i){
+   btn(48+i*196,166,184,46,tb[1],function(){ui.tab=tb[0];A.sfx.click();},
+     {primary:ui.tab===tb[0],size:17});});
+ if(ui.tab==='sell'){
+   if(g.hold.length>4)R.txt(c,'+ '+(g.hold.length-4)+' more in the hold — SELL ALL clears them.',48,412,14,'#ffd98a','left',700);
+   if(!g.hold.length)R.txt(c,'The hold is empty. Go catch something worth writing down.',48,268,19,'#dff3ff','left',600);
+   g.hold.slice(0,4).forEach(function(e,i){
+     var sp=L.SPECIES[e.species],y=228+i*56,mkt=g.market[e.species]||1;
+     var price=Math.round(e.value*mkt*(g.gear.ledger?1.15:1));
+     R.rr(c,44,y,760,48,10);c.fillStyle='rgba(18,58,86,0.8)';c.fill();
+     c.strokeStyle='rgba(140,220,255,0.3)';c.stroke();
+     R.drawFish(c,sp,104,y+24,74,-1,T+i,{struggle:0.5});
+     R.txt(c,sp.name+' · '+e.weight.toFixed(1)+'kg',150,y+24,17,'#fff','left',800);
+     R.txt(c,'ledger '+e.value+'g',420,y+24,15,'#bfe9ff','left',600);
+     R.txt(c,(mkt>=1?'▲':'▼')+' market ×'+mkt.toFixed(2),540,y+24,15,mkt>=1?'#7dffb0':'#ff9a7a','left',800);
+     btn(668,y+6,120,36,'SELL '+price+'g',function(){var p=L.sellEntry(g,i);A.sfx.coin();
+       floater(720,y,'+'+p+'g','#ffd98a',26);save();},{primary:true,size:16});
+   });
+   if(g.hold.length){var holdTotal=g.hold.reduce(function(a,e){return a+Math.round(e.value*(g.market[e.species]||1)*(g.gear.ledger?1.15:1));},0);
+     R.panel(c,44,420,760,64,'rgba(10,40,62,0.9)','rgba(255,217,138,0.45)');
+     R.txt(c,'HOLD WORTH NOW',68,442,14,'#9fc6dd','left',800);
+     R.txt(c,holdTotal+'g',68,468,30,'#ffd98a','left',900);
+     R.txt(c,'Sell green arrows, hold red ones for tomorrow\'s market — or feed a contract.',250,455,15,'#dff3ff','left',600);}
+   R.panel(c,44,498,760,86,'rgba(10,40,62,0.9)');
+   R.txt(c,'BAITS',68,520,13,'#9fc6dd','left',800);
+   R.txt(c,L.BAITS.map(function(b){return b.name+' ×'+g.baits[b.id];}).join('   ·   '),68,546,15,'#dff3ff','left',700);
+   var ownedGear=L.GEAR.filter(function(it){return g.gear[it.id];});
+   R.txt(c,'GEAR '+(ownedGear.length?ownedGear.map(function(it){return it.name;}).join(' · '):'none yet — see SHOP')+
+     '    ·    LOGBOOK '+Object.keys(g.log).length+' / 24 species',68,570,14,'#ffd98a','left',700);
+   if(g.hold.length)btn(44,H-132,300,54,'SELL ALL',function(){var t=L.sellAll(g);A.sfx.coin();
+     toast('Sold the whole hold for '+t+'g.');save();},{primary:true,size:20});
+   // contracts
+   R.panel(c,836,228,396,300,'rgba(10,40,62,0.9)','rgba(255,217,138,0.5)');
+   R.txt(c,'CONTRACTS',860,256,19,'#ffd98a','left',900);
+   g.contracts.forEach(function(ct,i){var sp=L.SPECIES[ct.species];
+     R.drawFish(c,sp,900,306+i*78,64,-1,T+i,{struggle:0.5});
+     R.txt(c,sp.name,944,292+i*78,16,'#fff','left',800);
+     R.txt(c,ct.have+' / '+ct.need+' sold · bonus '+ct.bonus+'g'+(ct.paid?' · PAID ✓':''),944,318+i*78,14.5,
+       ct.paid?'#7dffb0':'#bfe9ff','left',700);});
+   R.txt(c,'Contracts pay when the fish sells.',860,510,13.5,'#9fc6dd','left',600);
+ }else if(ui.tab==='shop'){
+   R.txt(c,'BAITS',48,244,18,'#ffd98a','left',900);
+   L.BAITS.forEach(function(b,i){var x=48+i*238;
+     R.rr(c,x,258,226,104,12);c.fillStyle='rgba(18,58,86,0.85)';c.fill();
+     c.strokeStyle='rgba(140,220,255,0.35)';c.stroke();
+     R.txt(c,b.name,x+16,284,18,'#fff','left',800);
+     R.txt(c,'have × '+g.baits[b.id],x+16,308,14.5,'#7dffb0','left',700);
+     btn(x+16,320,120,34,'BUY '+b.cost+'g',function(){
+       if(L.buyBait(g,b.id)){A.sfx.buy();save();}else{A.sfx.deny();toast('Not enough gold.');}},{size:15});
+   });
+   R.txt(c,'GEAR — permanent upgrades',48,398,18,'#ffd98a','left',900);
+   L.GEAR.forEach(function(it,i){var x=48+(i%4)*300,y=408+Math.floor(i/4)*68,owned=g.gear[it.id];
+     R.rr(c,x,y,288,66,12);c.fillStyle=owned?'rgba(30,80,50,0.7)':'rgba(18,58,86,0.85)';c.fill();
+     c.strokeStyle=owned?'#46e68c':'rgba(140,220,255,0.35)';c.stroke();
+     R.txt(c,it.name,x+14,y+19,16,'#fff','left',800);
+     R.txt(c,it.desc,x+14,y+42,12.5,'#bfe9ff','left',600);
+     if(owned)R.txt(c,'OWNED ✓',x+274,y+19,14,'#7dffb0','right',800);
+     else btn(x+196,y+28,80,32,it.cost+'g',function(){
+       if(L.buyGear(g,it.id)){A.sfx.buy();toast(it.name+' fitted to the boat.');save();}
+       else{A.sfx.deny();toast('Not enough gold for '+it.name+'.');}},{size:15});
+   });
+ }else{ drawLogbook(48,228,W-96,H-330); }
+ var castsLeft=L.castsToday(g)-g.cast;
+ if(g.day>=L.DAYS)btn(W-356,H-132,312,54,'FINAL LEDGER →',function(){
+   if(g.hold.length&&!ui.confirmFinal){ui.confirmFinal=true;toast('Hold still has '+g.hold.length+' unsold fish — sell, or press FINAL LEDGER again.');return;}
+   L.nextDay(g);save();ui.screen='end';},{primary:true,size:20});
+ else if(castsLeft>0)btn(W-356,H-132,312,54,'BACK TO FISHING ('+castsLeft+' casts)',function(){
+   ui.screen='spot';g.phase='spot';},{primary:true,size:18});
+ else btn(W-356,H-132,312,54,'SLEEP → DAY '+(g.day+1),function(){sleep();},{primary:true,size:20});
+ coach('Green market arrows pay above ledger. Contracts and tide decide when to sell.');
+}
+function drawLogbook(x,y,w,h){
+ var caughtN=Object.keys(g.log).length;
+ R.txt(c,'Species logged: '+caughtN+' / 24 · total caught '+g.caught+' · snapped '+g.snapped+
+   ' · escaped '+g.escaped+' · best combo '+g.bestCombo,x,y+8,17,'#dff3ff','left',700);
+ L.SPECIES.forEach(function(sp,i){var cx=x+(i%6)*(w/6),cy=y+34+Math.floor(i/6)*((h-40)/4);
+   var seen=g.log[sp.id]>0;
+   R.rr(c,cx+4,cy,w/6-8,(h-40)/4-8,10);
+   c.fillStyle=seen?'rgba(18,58,86,0.85)':'rgba(14,26,38,0.8)';c.fill();
+   c.strokeStyle='rgba(140,220,255,0.25)';c.stroke();
+   R.drawFish(c,sp,cx+w/12,cy+34,86,-1,T+i,{shadow:!seen,struggle:0.5});
+   R.txt(c,seen?sp.name:'???',cx+w/12,cy+66,13.5,seen?'#fff':'#7d8f9c','center',800);
+   R.txt(c,seen?'×'+g.log[sp.id]+' · best '+(g.records[sp.id]||0).toFixed(1)+'kg':L.SPOTS[sp.spot].name+' · '+sp.dLo+'–'+sp.dHi+'m',
+     cx+w/12,cy+84,11.5,'#9fc6dd','center',600);});
+}
+function drawEnd(){
+ var scene=R.drawScene(c,W,H,L.SPOTS[5],T);
+ R.drawBoat(c,246,scene.horizon+10,T,20,false);
+ R.drawFish(c,L.SPECIES[23],W*0.62,R.depthY(scene,H,60),460,-1,T,{glow:true,struggle:0.7});
+ R.panel(c,64,96,600,500,'rgba(5,20,34,0.92)','rgba(255,217,138,0.65)');
+ R.txt(c,'THE FINAL LEDGER',96,152,36,'#ffd98a','left',900);
+ R.txt(c,L.grade(g),96,200,23,'#7dffb0','left',800);
+ var rows=[['Total earned',g.earned+'g / '+L.GOAL_GOLD+'g'],['Gold in hand',g.gold+'g'],
+  ['Fish caught',g.caught],['Species logged',Object.keys(g.log).length+' / 24'],
+  ['Lines snapped',g.snapped],['Fish escaped',g.escaped],['Best combo',g.bestCombo+' sweet-sec'],
+  ['Moon Leviathan',g.won?'LANDED ✓':'still out there']];
+ rows.forEach(function(r,i){R.txt(c,r[0],96,252+i*38,18,'#dff3ff','left',600);
+   R.txt(c,''+r[1],632,252+i*38,18,'#ffffff','right',800);});
+ btn(96,516,250,56,'NEW VOYAGE',function(){newVoyage();},{primary:true,size:20});
+ btn(366,516,250,56,'KEEP FISHING',function(){g.ended=false;g.day=L.DAYS;g.cast=0;L.rollMarket(g);
+   ui.screen='spot';g.phase='spot';save();},{size:18});
+}
+function drawHelp(){
+ c.fillStyle='rgba(2,10,18,0.78)';c.fillRect(0,0,W,H);
+ R.panel(c,W/2-430,86,860,548,'rgba(5,20,34,0.97)','rgba(255,217,138,0.6)');
+ R.txt(c,'HOW TO FISH THE LEDGER',W/2,128,30,'#ffd98a','center',900);
+ var lines=[
+  '1  Pick a spot. Deeper spots unlock as your total earnings grow.',
+  '2  Choose bait + target depth. Fish shadow their depth bands;',
+  '     matching the bait tag (worm / glow / fruit / meat) triples bites.',
+  '3  Cast, watch the shadow, strike on the ! — fast strikes are',
+  '     PERFECT HOOKS worth ×1.25.',
+  '4  FIGHT: hold SPACE / mouse to reel. Tension = reel pull + surge.',
+  '     Keep it in the green SWEET zone to build combo; release through',
+  '     telegraphed surges; never cross the SNAP limit; slack (<18)',
+  '     drains hook-hold and the fish shakes free.',
+  '5  VALUE = base × weight × tide × combo × perfect — watch it grow live.',
+  '6  Sell at the market (green arrows pay above ledger), fill contracts,',
+  '     buy gear. 7 days, 8 casts a day. Earn 40,000g or land the',
+  '     Moon Leviathan (Lantern Abyss + Moon Pearl bait).',
+  'Keys: 1–6 spots/baits · ↑↓ depth · SPACE cast/hook/reel · M market · L log · H help'];
+ lines.forEach(function(s,i){R.txt(c,s,W/2-390,176+i*31,17.5,'#eaf7ff','left',600);});
+ btn(W/2-110,566,220,50,'CLOSE (H)',function(){ui.help=false;},{primary:true,size:18});
+}
+function drawLogOverlay(){
+ c.fillStyle='rgba(2,10,18,0.78)';c.fillRect(0,0,W,H);
+ R.panel(c,64,64,W-128,H-128,'rgba(5,20,34,0.97)','rgba(140,220,255,0.5)');
+ R.txt(c,'LOGBOOK — 24 species of the tide',96,104,26,'#ffd98a','left',900);
+ drawLogbook(96,128,W-192,H-300);
+ btn(W/2-110,H-118,220,50,'CLOSE (L)',function(){ui.logOpen=false;},{primary:true,size:18});
+}
+
+// ---------- frame ----------
+function frame(ts){
+ requestAnimationFrame(frame);
+ var dt=Math.min(0.05,(ts-lastTs)/1000||0.016);lastTs=ts;
+ if(!SHOT)update(dt);else{T=2.4+Math.sin(ts/900)*0.001;}
+ buttons=[];
+ c.save();
+ if(ui.shake>0)c.translate((Math.random()-0.5)*ui.shake,(Math.random()-0.5)*ui.shake);
+ if(ui.screen==='title')drawTitle();
+ else if(ui.screen==='spot')drawSpot();
+ else if(ui.screen==='aim'||ui.screen==='wait')drawAimWait();
+ else if(ui.screen==='fight')drawFight();
+ else if(ui.screen==='caught')drawCaught();
+ else if(ui.screen==='market')drawMarket();
+ else if(ui.screen==='end')drawEnd();
+ // particles + floaters
+ ui.particles.forEach(function(p){c.globalAlpha=1-p.t/p.life;c.fillStyle=p.color;
+   c.beginPath();c.arc(p.x,p.y,p.r,0,7);c.fill();});c.globalAlpha=1;
+ ui.floaters.forEach(function(f){c.globalAlpha=1-f.t/1.6;
+   R.txt(c,f.text,f.x,f.y,f.size,f.color,'center',900);});c.globalAlpha=1;
+ if(ui.flash>0){c.fillStyle='rgba(255,240,200,'+(ui.flash*0.9)+')';c.fillRect(-20,-20,W+40,H+40);}
+ toastDraw();
+ if(ui.help)drawHelp();if(ui.logOpen)drawLogOverlay();
+ c.restore();
+}
+// ---------- input ----------
+function pos(e){var r=cv.getBoundingClientRect();
+ return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+cv.addEventListener('pointermove',function(e){var p=pos(e);mouse.x=p.x;mouse.y=p.y;
+ if(ui.screen==='aim'&&p.y>150&&p.y<H-210){
+   var spot=L.SPOTS[g.spot],horizon=H*0.20,maxD=spot.depth[1]+16;
+   var d=Math.round((p.y-horizon)/(H-horizon-46)*maxD);
+   ui.aimDepth=L.clamp(d,Math.max(2,spot.depth[0]-6),spot.depth[1]+10);}});
+cv.addEventListener('pointerdown',function(e){A.ensure();var p=pos(e);mouse.x=p.x;mouse.y=p.y;mouse.down=true;
+ if(ui.screen==='fight'&&p.y>80&&!ui.help&&!ui.logOpen){ui.reeling=true;return;}
+ for(var i=buttons.length-1;i>=0;i--){var b=buttons[i];
+   if(!b.disabled&&p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h){b.action();return;}}
+ if(ui.screen==='fight')ui.reeling=true;
+ else if(ui.screen==='wait')hookAttempt();
+});
+window.addEventListener('pointerup',function(){mouse.down=false;ui.reeling=false;});
+window.addEventListener('keydown',function(e){
+ if(e.repeat)return;
+ A.ensure();
+ if(e.code==='Space'){e.preventDefault();
+   if(ui.help||ui.logOpen)return;
+   if(ui.screen==='aim')cast();
+   else if(ui.screen==='wait')hookAttempt();
+   else if(ui.screen==='fight')ui.reeling=true;
+   else if(ui.screen==='caught')resolveCast('caught');
+   return;}
+ var k=e.key.toLowerCase();
+ if(k==='h'){ui.help=!ui.help;return;}
+ if(k==='l'){ui.logOpen=!ui.logOpen;return;}
+ if(k==='m'&&g&&(ui.screen==='spot'||ui.screen==='aim')){ui.screen='market';g.phase='market';return;}
+ if(ui.screen==='spot'&&k>='1'&&k<='6'){var i=+k-1;
+   if(L.spotUnlocked(g,i)){g.spot=i;save();}else{A.sfx.deny();toast(L.SPOTS[i].name+' unlocks at '+L.SPOTS[i].unlock+'g earned.');}}
+ if(ui.screen==='aim'){
+   if(k>='1'&&k<='5')ui.bait=L.BAITS[+k-1].id;
+   var spot2=L.SPOTS[g.spot];
+   if(e.key==='ArrowUp')ui.aimDepth=Math.max(Math.max(2,spot2.depth[0]-6),ui.aimDepth-2);
+   if(e.key==='ArrowDown')ui.aimDepth=Math.min(spot2.depth[1]+10,ui.aimDepth+2);
+ }
+ if(e.key==='Enter'&&ui.screen==='spot')gotoAim();
+ if(e.key==='Escape'){ui.help=false;ui.logOpen=false;
+   if(ui.screen==='aim'){ui.screen='spot';g.phase='spot';}}
+});
+window.addEventListener('keyup',function(e){if(e.code==='Space')ui.reeling=false;});
+window.addEventListener('beforeunload',save);
+
+// ---------- boot ----------
+if(SHOT){stageShot(SHOT);}
+else{var saved=load();g=saved||L.newGame(20261213);if(!saved)L.startDay(g);ui.screen='title';}
+requestAnimationFrame(frame);
+window.__tide={get g(){return g;},ui:ui,logic:L};
+})();
