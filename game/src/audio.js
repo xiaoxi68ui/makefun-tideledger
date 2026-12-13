@@ -1,8 +1,8 @@
 // Procedural WebAudio: layered harbor score + SFX. No audio files.
 (function(root){'use strict';
 var ctx=null,master=null,musicGain=null,sfxGain=null,muted=false,musicMuted=false,step=0,timer=null,tensionLevel=0;
-function ensure(){if(ctx)return true;try{ctx=new (window.AudioContext||window.webkitAudioContext)();
- master=ctx.createGain();master.gain.value=0.9;master.connect(ctx.destination);
+function ensure(){if(ctx){if(ctx.state==='suspended')ctx.resume();return true;}try{ctx=new (window.AudioContext||window.webkitAudioContext)();
+ master=ctx.createGain();master.gain.value=muted?0:0.9;master.connect(ctx.destination);
  musicGain=ctx.createGain();musicGain.gain.value=0.34;musicGain.connect(master);
  sfxGain=ctx.createGain();sfxGain.gain.value=0.8;sfxGain.connect(master);startScore();return true;}catch(e){return false;}}
 function tone(f,t0,dur,type,vol,dest,slide){if(!ctx)return;var o=ctx.createOscillator(),g=ctx.createGain();
@@ -29,6 +29,7 @@ var SFX={
  hook:function(){if(!ensure())return;var t=ctx.currentTime;tone(523,t,0.14,'triangle',0.12);tone(784,t+0.07,0.2,'triangle',0.12);noise(t,0.25,0.16,900);},
  reel:function(){if(!ensure())return;var t=ctx.currentTime;tone(1400+Math.random()*300,t,0.03,'square',0.018);},
  surge:function(){if(!ensure())return;var t=ctx.currentTime;tone(98,t,0.5,'sawtooth',0.07,sfxGain,65);noise(t,0.45,0.1,420);},
+ margin:function(n){if(!ensure())return;var t=ctx.currentTime;noise(t,0.08,0.16,2400);tone(880*Math.pow(1.059,(n||1)*2),t+0.03,0.22,'triangle',0.1);tone(1320*Math.pow(1.059,(n||1)*2),t+0.1,0.3,'sine',0.07);},
  combo:function(n){if(!ensure())return;var t=ctx.currentTime;tone(660*Math.pow(1.059,Math.min(n,12)),t,0.16,'triangle',0.07);},
  snap:function(){if(!ensure())return;var t=ctx.currentTime;noise(t,0.12,0.3,2600);tone(180,t,0.5,'sawtooth',0.1,sfxGain,50);},
  escape:function(){if(!ensure())return;var t=ctx.currentTime;tone(392,t,0.4,'sine',0.09,sfxGain,196);noise(t,0.35,0.12,600);},
