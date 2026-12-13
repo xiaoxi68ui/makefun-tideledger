@@ -46,25 +46,25 @@ var RARITY=['Common','Uncommon','Rare','Epic','Legendary','Mythic','BOSS'];
 // (hook-hold drain), comboRate, staminaMult, calms (temper whose surge
 // power is cut to 75%), unlock (total earned needed to buy).
 var BAITS=[
- {id:'worm',name:'Worm',cost:4,tag:'worm',unlock:0,hookMult:0.8,
+ {id:'worm',name:'Worm',cost:10,tag:'worm',unlock:0,hookMult:0.8,
   short:'hook-hold drains 20% slower',desc:'Honest bait. Stays on the hook: hook-hold drains 20% slower.'},
- {id:'shrimp',name:'Glass Shrimp',cost:8,tag:'meat',unlock:0,biteSpeed:1.35,depthPull:-6,feintMult:1.3,
+ {id:'shrimp',name:'Glass Shrimp',cost:18,tag:'meat',unlock:0,biteSpeed:1.35,depthPull:-6,feintMult:1.3,
   short:'bites 35% faster, fish 6m shallower, more feints',desc:'Quick and shallow: bites 35% faster, pulls fish 6m up, but feints +30%.'},
- {id:'glow',name:'Glow Moth',cost:10,tag:'glow',unlock:0,calms:'COIL',
+ {id:'glow',name:'Glow Moth',cost:24,tag:'glow',unlock:0,calms:'COIL',
   short:'calms COIL surges to 75%',desc:'A light deep fish cannot refuse. Calms COIL (eel) surges to 75% power.'},
- {id:'fruit',name:'Moonfruit',cost:12,tag:'fruit',unlock:0,comboRate:1.25,
-  short:'combo builds 25% faster',desc:'Sweet. Koi and queens rise for it; combo builds 25% faster.'},
- {id:'meat',name:'Salt Meat',cost:16,tag:'meat',unlock:0,staminaMult:1.2,surgeMult:1.1,
-  short:'fish tire 20% faster, surges +10%',desc:'Blood in the water. Hunters tire 20% faster but surge 10% harder.'},
- {id:'midge',name:'Ember Midge',cost:26,tag:'glow',unlock:600,surgeMult:0.85,perfectWin:1.3,calms:'INK-JET',
+ {id:'fruit',name:'Moonfruit',cost:28,tag:'fruit',unlock:0,comboRate:1.25,calms:'GLIDE',
+  short:'combo +25%, calms GLIDE surges',desc:'Sweet. Koi and queens rise for it; combo builds 25% faster, calms GLIDE (ray) surges to 75%.'},
+ {id:'meat',name:'Salt Meat',cost:36,tag:'meat',unlock:0,staminaMult:1.2,surgeMult:1.1,calms:'STEADY',
+  short:'tires fish, calms STEADY, surges +10%',desc:'Blood in the water. Hunters tire 20% faster and STEADY surges calm to 75%, but other surges hit 10% harder.'},
+ {id:'midge',name:'Ember Midge',cost:60,tag:'glow',unlock:600,surgeMult:0.85,perfectWin:1.3,calms:'INK-JET',
   short:'surges 15% softer, perfect window +30%, calms INK-JET',desc:'Warm ash on the water: surges 15% softer, perfect window +30%, calms INK-JET.'},
- {id:'honey',name:'Honeycomb',cost:30,tag:'fruit',unlock:600,valueMult:1.12,biteSpeed:0.85,
+ {id:'honey',name:'Honeycomb',cost:72,tag:'fruit',unlock:600,valueMult:1.12,biteSpeed:0.85,
   short:'catch value +12%, bites 15% slower',desc:'Gilds the catch: value +12%, but bites come 15% slower.'},
- {id:'minnow',name:'Iron Minnow',cost:38,tag:'meat',unlock:1400,rareMult:1.8,weightMult:1.15,surgeMult:1.15,biteSpeed:0.85,calms:'LUNGE',
+ {id:'minnow',name:'Iron Minnow',cost:95,tag:'meat',unlock:1400,rareMult:1.8,weightMult:1.15,surgeMult:1.15,biteSpeed:0.85,calms:'LUNGE',
   short:'Epic+ x1.8/tier, 15% heavier, calms LUNGE',desc:'Heavy lure for heavy fish: bite weight x1.8 per Epic+ tier, weight +15%, surges +15%, calms LUNGE.'},
- {id:'leech',name:'Void Leech',cost:55,tag:'glow',unlock:3000,depthPull:10,feintMult:0.5,rareMult:1.4,calms:'DART',
+ {id:'leech',name:'Void Leech',cost:140,tag:'glow',unlock:3000,depthPull:10,feintMult:0.5,rareMult:1.4,calms:'DART',
   short:'fish 10m deeper, feints halved, Epic+ x1.4/tier',desc:'Sinks into the dark: fish 10m deeper, feints halved, bite weight x1.4 per Epic+ tier, calms DART.'},
- {id:'moon',name:'Moon Pearl',cost:120,tag:'moon',unlock:6000,calms:'MOONFALL',
+ {id:'moon',name:'Moon Pearl',cost:300,tag:'moon',unlock:6000,calms:'MOONFALL',
   short:'the Leviathan answers; calms MOONFALL',desc:'Only one thing in the abyss wants this. Calms MOONFALL to 75%.'}
 ];
 // Rods: 7, equip one. Fields: sweetLo/sweetHi offsets, reelMult,
@@ -89,8 +89,12 @@ var RODS=[
 ];
 function baitById(id){for(var i=0;i<BAITS.length;i++)if(BAITS[i].id===id)return BAITS[i];return null;}
 function rodById(id){for(var i=0;i<RODS.length;i++)if(RODS[i].id===id)return RODS[i];return RODS[0];}
-function baitUnlocked(g,b){return g.earned>=(b.unlock||0);}
-function rodUnlocked(g,r){return g.earned>=(r.unlock||0);}
+// Unlock basis: the sealed 7-day ledger (earned) plus, in free fishing,
+// what free fishing itself has earned. Free play keeps opening baits /
+// rods / spots without ever rewriting the final ledger or the grade.
+function unlockEarned(g){return (g.earned||0)+(g.freePlay?(g.freeEarned||0):0);}
+function baitUnlocked(g,b){return unlockEarned(g)>=(b.unlock||0);}
+function rodUnlocked(g,r){return unlockEarned(g)>=(r.unlock||0);}
 var GEAR=[
  {id:'line2',name:'Braided Line',cost:450,desc:'Line limit 100 → 115 tension.'},
  {id:'line3',name:'Moonwire Line',cost:1350,desc:'Line limit 115 → 130 tension.'},
@@ -127,7 +131,7 @@ function newGame(seed){
   baits:{worm:6,shrimp:2,glow:2,fruit:1,meat:1,midge:0,honey:0,minnow:0,leech:0,moon:0},
   rods:{harbor:true},rod:'harbor',gear:{},hold:[],log:{},records:{},
   contracts:[],market:{},caught:0,snapped:0,escaped:0,bestCombo:0,won:false,ended:false,
-  phase:'spot',fight:null,lastCatch:null,dayEarned:0,freePlay:false};
+  phase:'spot',fight:null,lastCatch:null,dayEarned:0,freePlay:false,freeEarned:0};
 }
 function rng(g){ // stateful deterministic rng stored in save
  var a=g.rngState|0;a=a+0x6D2B79F5|0;g.rngState=a;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}
@@ -160,7 +164,7 @@ function castMods(g,baitId,rodId){
   calms:b.calms||null,maxDepth:r.maxDepth||0};
 }
 function perfectWindow(g,baitId){return 0.9*castMods(g,baitId).perfectWin;}
-function spotUnlocked(g,i){return g.earned>=SPOTS[i].unlock;}
+function spotUnlocked(g,i){return unlockEarned(g)>=SPOTS[i].unlock;}
 
 function rollMarket(g){var m={};for(var i=0;i<SPECIES.length;i++){m[i]=r2(0.75+rng(g)*0.7);}g.market=m;return m;}
 function rollContracts(g){
@@ -174,7 +178,7 @@ function rollContracts(g){
 function startDay(g){g.cast=0;g.dayEarned=0;rollMarket(g);rollContracts(g);g.phase='spot';
  // harbor kindness: never softlock a broke, baitless angler
  var totalBaits=BAITS.reduce(function(a,b){return a+(g.baits[b.id]||0);},0);
- if(totalBaits===0&&g.gold<4&&!g.hold.length)g.baits.worm+=3;
+ if(totalBaits===0&&g.gold<BAITS[0].cost&&!g.hold.length)g.baits.worm+=3;
  return g;}
 
 // Which fish bites at a chosen depth with a bait? Weighted by depth fit +
@@ -323,11 +327,11 @@ function sellEntry(g,idx){
  if(idx<0||idx>=g.hold.length)return null;
  var e=g.hold.splice(idx,1)[0];
  var price=Math.round(e.value*(g.market[e.species]||1)*(g.gear.ledger?1.15:1));
- g.gold+=price;if(!g.freePlay){g.earned+=price;g.dayEarned+=price;}
+ g.gold+=price;if(!g.freePlay){g.earned+=price;g.dayEarned+=price;}else g.freeEarned=(g.freeEarned||0)+price;
  for(var i=0;i<g.contracts.length;i++){var c=g.contracts[i];
    if(c.species===e.species&&c.have<c.need){c.have++;
      if(c.have>=c.need&&!c.paid){c.paid=true;g.gold+=c.bonus;
-       if(!g.freePlay){g.earned+=c.bonus;g.dayEarned+=c.bonus;}price+=c.bonus;}
+       if(!g.freePlay){g.earned+=c.bonus;g.dayEarned+=c.bonus;}else g.freeEarned=(g.freeEarned||0)+c.bonus;price+=c.bonus;}
      break;}}
  return price;
 }
@@ -364,6 +368,7 @@ function sanitize(raw){
   g.day=clamp(Math.floor(raw.day)||1,1,DAYS);g.cast=clamp(Math.floor(raw.cast)||0,0,20);
   g.gold=clamp(Math.floor(raw.gold)||0,0,999999);g.earned=clamp(Math.floor(raw.earned)||0,0,9999999);
   g.spot=clamp(Math.floor(raw.spot)||0,0,SPOTS.length-1);
+  g.freePlay=!!raw.freePlay;g.freeEarned=clamp(Math.floor(raw.freeEarned)||0,0,9999999);
   if(raw.baits)BAITS.forEach(function(b){g.baits[b.id]=clamp(Math.floor(raw.baits[b.id])||0,0,999);});
   BAITS.forEach(function(b){if(!baitUnlocked(g,b))g.baits[b.id]=0;}); // forged locked stock stripped
   if(raw.rods)RODS.forEach(function(r){if(raw.rods[r.id]&&rodUnlocked(g,r))g.rods[r.id]=true;});
@@ -376,7 +381,7 @@ function sanitize(raw){
   if(raw.records&&typeof raw.records==='object')Object.keys(raw.records).forEach(function(k){if(isSpecies(+k)&&String(+k)===k&&Number.isFinite(raw.records[k]))g.records[k]=clamp(raw.records[k],0,99);});
   g.caught=clamp(Math.floor(raw.caught)||0,0,99999);g.snapped=clamp(Math.floor(raw.snapped)||0,0,9999);
   g.escaped=clamp(Math.floor(raw.escaped)||0,0,9999);g.bestCombo=clamp(Math.floor(raw.bestCombo)||0,0,999);
-  g.won=!!raw.won;g.ended=!!raw.ended;g.freePlay=!!raw.freePlay;g.dayEarned=clamp(Math.floor(raw.dayEarned)||0,0,999999);
+  g.won=!!raw.won;g.ended=!!raw.ended;g.dayEarned=clamp(Math.floor(raw.dayEarned)||0,0,999999);
   g.market={};if(raw.market)for(var i=0;i<SPECIES.length;i++)g.market[i]=clamp(Number(raw.market[i])||1,0.4,2.5);
   g.contracts=Array.isArray(raw.contracts)?raw.contracts.filter(function(c){return c&&isSpecies(c.species);}).slice(0,3)
     .map(function(c){return{species:c.species,need:clamp(Math.floor(c.need)||1,1,9),have:clamp(Math.floor(c.have)||0,0,9),bonus:clamp(Math.round(c.bonus)||0,0,99999),paid:!!c.paid};}):[];
@@ -406,14 +411,14 @@ function sanitize(raw){
      day:clamp(Math.floor(lc.day)||1,1,DAYS),bait:baitById(lc.bait)?lc.bait:null,rod:(lc.rod&&g.rods[lc.rod])?lc.rod:'harbor'};}
   if(g.phase==='caught'&&!g.lastCatch)g.phase='spot';
   if(g.ended)g.phase='end';
-  while(g.spot>0&&g.earned<SPOTS[g.spot].unlock)g.spot--; // forged save cannot skip unlocks
+  while(g.spot>0&&unlockEarned(g)<SPOTS[g.spot].unlock)g.spot--; // forged save cannot skip unlocks
   if(g.cast>castsToday(g)&&g.phase==='spot')g.phase='market';
   return g;
  }catch(e){return null;}
 }
 
 var api={mulberry:mulberry,clamp:clamp,TIDES:TIDES,SPOTS:SPOTS,SPECIES:SPECIES,RARITY:RARITY,
- BAITS:BAITS,RODS:RODS,GEAR:GEAR,baitById:baitById,rodById:rodById,baitUnlocked:baitUnlocked,rodUnlocked:rodUnlocked,castMods:castMods,perfectWindow:perfectWindow,surgePower:surgePower,buyRod:buyRod,equipRod:equipRod,GOAL_GOLD:GOAL_GOLD,DAYS:DAYS,CASTS_PER_DAY:CASTS_PER_DAY,
+ BAITS:BAITS,RODS:RODS,GEAR:GEAR,baitById:baitById,rodById:rodById,baitUnlocked:baitUnlocked,rodUnlocked:rodUnlocked,unlockEarned:unlockEarned,castMods:castMods,perfectWindow:perfectWindow,surgePower:surgePower,buyRod:buyRod,equipRod:equipRod,GOAL_GOLD:GOAL_GOLD,DAYS:DAYS,CASTS_PER_DAY:CASTS_PER_DAY,
  TEMPERS:TEMPERS,temperOf:temperOf,feintChance:feintChance,GEAR_REQ:GEAR_REQ,MARGIN_MAX:MARGIN_MAX,MARGIN_STEP:MARGIN_STEP,castBlocker:castBlocker,
  newGame:newGame,rng:rng,tideAt:tideAt,castsToday:castsToday,lineLimit:lineLimit,
  sweetZone:sweetZone,reelPower:reelPower,spotUnlocked:spotUnlocked,rollMarket:rollMarket,

@@ -142,7 +142,20 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
    c.fillStyle=hsl(sp.hue+150,90,82,opts.shadow?0.06:0.34);
    for(var si=0;si<18;si++){c.beginPath();
      c.arc((rnd()-0.55)*len*0.85,(rnd()-0.5)*h*0.85,len*0.012+rnd()*len*0.022,0,7);c.fill();}
+ }else if(sp.id%3===2){
+   c.strokeStyle=hsl(sp.hue+140,88,82,opts.shadow?0.06:0.34);
+   c.lineWidth=Math.max(1.6,len*0.012);c.lineCap='round';
+   for(var ci2=0;ci2<5;ci2++){var chx=len*0.26-ci2*len*0.16;
+     c.beginPath();c.moveTo(chx,-h*0.34);c.lineTo(chx+len*0.055,0);
+     c.lineTo(chx,h*0.34);c.stroke();}
  }
+ // specular streak along the back (lantern/moon key light)
+ var spec=c.createLinearGradient(-len*0.4,0,len*0.45,0);
+ spec.addColorStop(0,'rgba(255,244,214,0)');
+ spec.addColorStop(0.55,'rgba(255,244,214,'+(opts.shadow?0.04:0.30)+')');
+ spec.addColorStop(1,'rgba(255,244,214,0)');
+ c.fillStyle=spec;c.beginPath();
+ c.ellipse(len*0.02,-h*0.36,len*0.40,h*0.10,-0.04,0,7);c.fill();
  // scale rows: offset arcs catching the light
  c.strokeStyle=hsl(sp.hue-10,90,88,opts.shadow?0.05:0.26);c.lineWidth=1.3;
  for(var sc=0;sc<7;sc++)for(var srow=0;srow<4;srow++){
@@ -353,6 +366,17 @@ function drawScene(c,W,H,spot,t,opts){
  var rndH=seeded(5);
  for(i=0;i<16;i++){c.fillStyle='rgba(255,205,130,'+(0.5+rndH()*0.5)+')';
    c.fillRect(W*0.615+rndH()*W*0.33,horizon-8-rndH()*20,2.6,2.6);}
+ // distant harbor boats, lantern-lit silhouettes
+ [[0.16,1],[0.47,0.75],[0.68,0.9]].forEach(function(bt){
+   var bx=W*bt[0]+Math.sin(t*0.4+bt[0]*9)*4,bs=bt[1];
+   c.fillStyle='rgba(10,24,42,0.9)';c.beginPath();
+   c.moveTo(bx-26*bs,horizon-2);c.lineTo(bx+26*bs,horizon-2);
+   c.lineTo(bx+16*bs,horizon+5*bs);c.lineTo(bx-16*bs,horizon+5*bs);c.closePath();c.fill();
+   c.strokeStyle='rgba(10,24,42,0.9)';c.lineWidth=2*bs;c.beginPath();
+   c.moveTo(bx,horizon-2);c.lineTo(bx,horizon-24*bs);c.stroke();
+   var bl2=c.createRadialGradient(bx,horizon-26*bs,1,bx,horizon-26*bs,16*bs);
+   bl2.addColorStop(0,'rgba(255,214,140,0.9)');bl2.addColorStop(1,'rgba(255,190,100,0)');
+   c.fillStyle=bl2;c.beginPath();c.arc(bx,horizon-26*bs,16*bs,0,7);c.fill();});
  // water body
  var wat=c.createLinearGradient(0,horizon,0,H);
  wat.addColorStop(0,hsl(spot.hue,70,31));wat.addColorStop(0.30,hsl(spot.hue,76,20));
