@@ -167,7 +167,11 @@ var FAVORS=[
  {id:'earlybell',name:'Early Bell',cost:200,extraCast:1,biteSpeed:0.90,
   short:'+1 cast today, bites 10% slower',desc:'Up before the bell: one extra cast today, bites 10% slower.'},
  {id:'marginink',name:'Margin Ink',cost:170,marginBonus:0.01,perfectWin:0.85,
-  short:'margin notes +1% each, perfect window -15%',desc:'Ink for the margins: margin notes worth +1% more each, perfect window -15%.'}
+  short:'margin notes +1% each, perfect window -15%',desc:'Ink for the margins: margin notes worth +1% more each, perfect window -15%.'},
+ {id:'netmender',name:'Netmender',cost:140,hookMult:0.70,comboRate:0.85,
+  short:'hook drains -30%, combo -15%',desc:'The netmender re-knots your hooks: hook-hold drains 30% slower, combo builds 15% slower.'},
+ {id:'cointide',name:'Coin Tide',cost:160,saleMult:1.15,baitPriceMult:1.30,
+  short:'sales +15%, bait prices +30%',desc:'A coin tide runs through the market: sales pay 15% more, but every bait costs 30% more today.'}
 ];
 function favorById(id){for(var i=0;i<FAVORS.length;i++)if(FAVORS[i].id===id)return FAVORS[i];return null;}
 function activeFavor(g){ // only today's chosen favor counts, ever

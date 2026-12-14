@@ -876,7 +876,7 @@ for (let run = 0; run < 60; run++) {
   ok(mainSrc.includes('hold SPACE / mouse · sweet '), 'fight instruction carries key hint + sweet zone');
   ok(mainSrc.includes("'RELEASE IN '+tg0.in.toFixed(1)+'s'"), 'single big release instruction with countdown');
   ok(!mainSrc.includes('RELEASE SOON'), 'duplicate RELEASE SOON button gone');
-  ok(mainSrc.includes('24 SPECIES · 6 WATERS · 10 BAITS · 7 RODS · 9 FAVORS · 7 DAYS'),
+  ok(mainSrc.includes('24 SPECIES · 11 FAVORS · 10 BAITS · 7 RODS · 6 WATERS · 7 DAYS'),
     'fight bottom scale strip with real counts');
   ok(mainSrc.includes("chip(56,100,'YOU'") && mainSrc.includes("'FISH · '"),
     'YOU / FISH direct labels on the fight screen');
@@ -920,8 +920,8 @@ for (let run = 0; run < 60; run++) {
 
 // --- Harbor Favors: daily 3-choice system, every favor triggered ---
 {
-  eq(L.FAVORS.length, 9, '9 harbor favors in the pool');
-  eq(new Set(L.FAVORS.map(f => f.id)).size, 9, 'favor ids unique');
+  eq(L.FAVORS.length, 11, '11 harbor favors in the pool');
+  eq(new Set(L.FAVORS.map(f => f.id)).size, 11, 'favor ids unique');
   ok(L.FAVORS.every(f => f.cost > 0 && f.short && f.desc), 'favors priced + described');
   // day 1 teaches basics: no offers; day 2+ offers exactly 3 distinct
   const g1 = L.newGame(4242); L.startDay(g1);
@@ -994,6 +994,14 @@ for (let run = 0; run < 60; run++) {
   eq(L.castMods(gInk, 'worm', 'moonbone').marginStep, 0.05, 'marginink stamps +5% with moonbone');
   ok(L.perfectWindow(withFavor('marginink'), 'worm') <
      L.perfectWindow(base, 'worm'), 'marginink perfect window smaller (downside)');
+  ok(L.castMods(withFavor('netmender'), 'worm').hookMult <
+     L.castMods(base, 'worm').hookMult * 0.75, 'netmender hook drains -30%');
+  ok(L.castMods(withFavor('netmender'), 'worm').comboRate < 0.9,
+     'netmender combo slower (downside)');
+  eq(L.baitPrice(withFavor('cointide'), 'moon'), 390, 'cointide bait price +30% (300->390)');
+  const gCoin = withFavor('cointide');
+  ok(L.sellPriceOf(gCoin, { species: 1, value: 1000 }) >
+     L.sellPriceOf(base, { species: 1, value: 1000 }) * 1.1, 'cointide sales +15%');
   // favor folds into fight surge + value sell, snapshot-consistent
   const gSurge = withFavor('tideglass'); gSurge.spot = 3;
   const fSurge = L.startFight(gSurge, { species: 13, weight: 8.4, depth: 40, bait: 'minnow' }, true);
