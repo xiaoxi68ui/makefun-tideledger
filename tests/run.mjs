@@ -878,11 +878,27 @@ for (let run = 0; run < 60; run++) {
   ok(!mainSrc.includes('RELEASE SOON'), 'duplicate RELEASE SOON button gone');
   ok(mainSrc.includes('24 SPECIES · 6 WATERS · 10 BAITS · 7 RODS · 9 FAVORS · 7 DAYS'),
     'fight bottom scale strip with real counts');
-  ok(mainSrc.includes("chip(88,82,'YOU'") && mainSrc.includes("'FISH · '"),
+  ok(mainSrc.includes("chip(56,100,'YOU'") && mainSrc.includes("'FISH · '"),
     'YOU / FISH direct labels on the fight screen');
   ok(mainSrc.includes('function drawFavorModal()') && mainSrc.includes('HARBOR FAVOR — DAY '),
     'favor choice modal present');
+  // 13:00 round: cream slogan banner, worth-formula bottom banner,
+  // favor 3-choice visible on cover, shot staging hides LOG/HELP/SOUND
+  ok(mainSrc.includes("'LET GO OF THE SURGE — OR SNAP THE LINE'") &&
+     mainSrc.includes("R.txt(c,'TIDE LEDGER',36,34,40"),
+    'fight cream banner: big title + slogan');
+  ok(mainSrc.includes("'WORTH  '+sp.base+'g/kg") && mainSrc.includes("'= '+v.total+'g'"),
+    'worth formula is a bottom banner with the live total');
+  ok(mainSrc.includes("'passed at dawn: '") && mainSrc.includes('HARBOR FAVOR · '),
+    'favor card names the chosen favor and the two passed');
+  ok(mainSrc.includes('if(SHOT){R.txt(c,\'LET GO OF THE SURGE — OR SNAP\''),
+    'shot staging hides LOG/HELP/SOUND pills behind the slogan');
+  ok(mainSrc.includes("'HOOKED!'"), 'bite moment stamp on the fight panel');
+  ok(renderSrc.includes("'#ffb35c'") && renderSrc.includes('low sun glow'),
+    'sunset sky brightened orange/gold');
   ok(mainSrc.includes('BAIT_ONE[b.id]'), 'market bait cards one-line effects');
+  ok(mainSrc.includes('cy=256+Math.floor(i/2)*62') && mainSrc.includes('y=258+i*45'),
+    'market cards spaced wider, non-pick cards dimmed');
   ok(mainSrc.includes('surgeSoon:surgeSoon0'), 'fight passes surge state to the line');
   ok(renderSrc.includes('opts.surgeSoon'), 'line highlights when a surge is incoming');
   ok(mainSrc.includes('REDUCED?0.25:1'), 'struggle respects reduced motion');
@@ -929,12 +945,15 @@ for (let run = 0; run < 60; run++) {
   eq(L.activeFavor(gc).id, pick, 'chosen favor is active today');
   eq(L.chooseFavor(gc, gc.favorOffers[0] || pick), false, 'second favor refused');
   eq(gc.favorOffers.length, 0, 'offers cleared after choosing');
+  eq(gc.favorPassed.length, 2, 'choosing records the 2 passed favors');
+  ok(!gc.favorPassed.includes(pick), 'passed favors exclude the chosen one');
   // broke: cannot choose, can decline free; decline is final for the day
   const gd = L.newGame(100); L.startDay(gd); L.nextDay(gd); gd.gold = 0;
   eq(L.chooseFavor(gd, gd.favorOffers[0]), false, 'broke cannot buy a favor');
   ok(L.declineFavor(gd), 'decline is free');
   eq(L.activeFavor(gd), null, 'declined favor has no effect');
   eq(L.declineFavor(gd), false, 'cannot decline twice');
+  eq(gd.favorPassed.length, 3, 'decline records all 3 passed favors');
   // yesterday's favor never leaks into today
   const ge = L.newGame(101); L.startDay(ge); L.nextDay(ge); ge.gold = 100000;
   L.chooseFavor(ge, ge.favorOffers[0]);
@@ -990,6 +1009,11 @@ for (let run = 0; run < 60; run++) {
     'forged favor id stripped');
   const off = L.sanitize({ seed: 1, day: 3, favorOffers: ['guild', 'guild', 'hack', 'auction', 'tarline', 'chumline'] });
   eq(off.favorOffers.join(), 'guild,auction,tarline', 'offers deduped, capped at 3, junk dropped');
+  eq(L.sanitize({ seed: 1, day: 3, favor: 'chumline', favorDay: 3,
+    favorPassed: ['auction', 'auction', 'chumline', 'hack', 'tarline', 'guild'] }).favorPassed.join(),
+    'auction,tarline,guild', 'passed favors deduped, chosen/junk dropped, capped at 3');
+  eq(L.sanitize({ seed: 1, day: 3, favorPassed: ['auction'] }).favorPassed.length, 0,
+    'passed favors without a chosen favor are stripped');
   eq(L.sanitize({ seed: 1, day: 1, favorOffers: ['guild'] }).favorOffers.length, 0,
     'day-1 offers stripped in sanitize');
   eq(L.sanitize({ seed: 1, day: 3, favor: 'none', favorDay: 3,
