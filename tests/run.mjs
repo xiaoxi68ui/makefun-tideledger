@@ -862,13 +862,13 @@ for (let run = 0; run < 60; run++) {
   // staging source locks: cast/bait/gold/earned move together per shot
   const mainSrc = readFileSync(join(here, '..', 'game', 'src', 'main.js'), 'utf8');
   const renderSrc = readFileSync(join(here, '..', 'game', 'src', 'render.js'), 'utf8');
-  ok(mainSrc.includes('g.day=3;g.gold=1840;g.earned=7200;g.caught=14;g.spot=3;g.cast=3'),
-    'map/cover staging: day3 cast4 gold1840 earned7200');
+  ok(mainSrc.includes('g.day=5;g.gold=3240;g.earned=18400;g.caught=22;g.spot=3;g.cast=6'),
+    'cover staging: day5 cast7 gold3240 earned18400, 5 sales seed');
   ok(mainSrc.includes("ui.bait='minnow'"), 'map staging bait is Iron Minnow, like the cover');
-  ok(mainSrc.includes('g.cast=4;g.gold=3003;g.earned=8363;g.caught=15;g.baits.minnow=2'),
-    'market staging: cast5 gold3003 earned8363 minnow x2');
-  ok(mainSrc.includes('g.dayEarned=1891') &&
-     mainSrc.includes('price:1163,bonus:0,margin:2,day:3'),
+  ok(mainSrc.includes('g.cast=7;g.gold=4403;g.earned=19563;g.caught=23;g.baits.minnow=2'),
+    'market staging: cast8 gold4403 earned19563 minnow x2');
+  ok(mainSrc.includes('g.dayEarned=2553') &&
+     mainSrc.includes('price:1163,bonus:0,margin:2,day:5'),
     'market ledger latest entry is the cover marlin +1163g');
   ok(!mainSrc.includes('price:512'), 'no orphan 512g marlin entry left in staging');
   // cover slogan + key hint, struggle feedback in real render path
@@ -876,26 +876,26 @@ for (let run = 0; run < 60; run++) {
   ok(mainSrc.includes('hold SPACE / mouse · sweet '), 'fight instruction carries key hint + sweet zone');
   ok(mainSrc.includes("'RELEASE IN '+tg0.in.toFixed(1)+'s'"), 'single big release instruction with countdown');
   ok(!mainSrc.includes('RELEASE SOON'), 'duplicate RELEASE SOON button gone');
-  ok(mainSrc.includes('24 SPECIES · 11 FAVORS · 10 BAITS · 7 RODS · 6 WATERS · 7 DAYS'),
+  ok(mainSrc.includes('24 SPECIES · 6 WATERS · 10 BAITS · 7 RODS · 11 HARBOR FAVORS'),
     'fight bottom scale strip with real counts');
-  ok(mainSrc.includes("chip(56,100,'YOU'") && mainSrc.includes("'FISH · '"),
+  ok(mainSrc.includes("chip(44,74,'YOU'") && mainSrc.includes("'FISH · '"),
     'YOU / FISH direct labels on the fight screen');
   ok(mainSrc.includes('function drawFavorModal()') && mainSrc.includes('HARBOR FAVOR — DAY '),
     'favor choice modal present');
   // 13:00 round: cream slogan banner, worth-formula bottom banner,
   // favor 3-choice visible on cover, shot staging hides LOG/HELP/SOUND
-  ok(mainSrc.includes("'LET GO OF THE SURGE — OR SNAP THE LINE'") &&
-     mainSrc.includes("R.txt(c,'TIDE LEDGER',36,34,40"),
-    'fight cream banner: big title + slogan');
-  ok(mainSrc.includes("'WORTH  '+sp.base+'g/kg") && mainSrc.includes("'= '+v.total+'g'"),
-    'worth formula is a bottom banner with the live total');
-  ok(mainSrc.includes("'passed at dawn: '") && mainSrc.includes('HARBOR FAVOR · '),
-    'favor card names the chosen favor and the two passed');
+  ok(mainSrc.includes("'let go of the surge — or snap the line'") &&
+     mainSrc.includes("R.txt(c,'TIDE LEDGER',32,30,27"),
+    'fight top bar: small logo + slogan (real fight, not poster)');
+  ok(mainSrc.includes("' = '+v.total+'g'") && mainSrc.includes("TODAY'S WORTH"),
+    'worth formula lives in the ledger rail as evidence');
+  ok(mainSrc.includes("'passed: '") && mainSrc.includes('DECIDE · FAVOR · '),
+    'favor DECIDE card names the chosen favor and the two passed');
   ok(mainSrc.includes('if(SHOT){R.txt(c,\'LET GO OF THE SURGE — OR SNAP\''),
     'shot staging hides LOG/HELP/SOUND pills behind the slogan');
   ok(mainSrc.includes("'HOOKED!'"), 'bite moment stamp on the fight panel');
-  ok(renderSrc.includes("'#ffb35c'") && renderSrc.includes('low sun glow'),
-    'sunset sky brightened orange/gold');
+  ok(renderSrc.includes("'#1d1e42'") && renderSrc.includes('amber horizon band'),
+    'palette darkened: deep teal + purple dusk, amber band only');
   ok(mainSrc.includes('BAIT_ONE[b.id]'), 'market bait cards one-line effects');
   ok(mainSrc.includes('cy=256+Math.floor(i/2)*62') && mainSrc.includes('y=258+i*45'),
     'market cards spaced wider, non-pick cards dimmed');
@@ -1122,6 +1122,32 @@ for (let run = 0; run < 60; run++) {
   ok(mainSrc2.includes('FAVOR · '), 'favor status card on fight screen');
   ok(!mainSrc2.includes("CALMED ':'"), 'duplicate CALMED pill removed from right panel');
   ok(mainSrc2.includes("today\\'s 3 picks"), 'market header names today picks');
+}
+
+// --- streak: consecutive landings, reset on snap/escape, save-safe ---
+{
+  const g = L.newGame(99); g.day = 5; g.cast = 6; g.spot = 3; g.streak = 3;
+  g.rods = { harbor: true, moonbone: true }; g.rod = 'moonbone';
+  g.gear = { line2: true, lantern: true, tea: true };
+  g.favor = 'chumline'; g.favorDay = 5;
+  const f = L.startFight(g, { species: 13, weight: 8.4, depth: 34, bait: 'minnow', rod: 'moonbone' }, true);
+  eq(L.valueOf(g, f.fish, 14, true, 2).total, 1163, 'day-5 cover staging value still 1163g');
+  f.state = 'caught'; L.landCatch(g);
+  eq(g.streak, 4, 'landing extends streak 3 -> 4');
+  ok(g.bestStreak >= 4, 'best streak tracked');
+  const f2 = L.startFight(g, { species: 13, weight: 8.4, depth: 34, bait: 'minnow', rod: 'moonbone' }, true);
+  f2.tension = 999; L.stepFight(g, 0.016, true);
+  eq(f2.state, 'snapped', 'over-tension snaps');
+  eq(g.streak, 0, 'snap resets streak');
+  const forged = L.sanitize({ seed: 1, streak: 99999, bestStreak: -5 });
+  ok(forged.streak <= 999 && forged.bestStreak >= forged.streak, 'forged streak clamped');
+  const mainSrc3 = readFileSync(join(here, '..', 'game', 'src', 'main.js'), 'utf8');
+  ok(mainSrc3.includes("TODAY'S LEDGER"), 'cover ledger rail present');
+  ok(mainSrc3.includes('FISH ON!'), 'FISH ON card present');
+  ok(mainSrc3.includes('SPACE hold / release'), 'bottom key strip present');
+  const readme = readFileSync(join(here, '..', 'README.md'), 'utf8');
+  ok(readme.startsWith('# Tide Ledger — 24 species · 6 waters · 10 baits · 7 rods · 11 Harbor Favors'),
+    'title numbers front-loaded, real counts');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');

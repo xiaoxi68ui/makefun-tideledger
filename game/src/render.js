@@ -538,8 +538,8 @@ function spotProps(c,W,H,spot,t,horizon){
 function drawScene(c,W,H,spot,t,opts){
  opts=opts||{};var horizon=H*0.235;
  var sky=c.createLinearGradient(0,0,0,horizon*1.25);
- sky.addColorStop(0,'#2b2a5e');sky.addColorStop(0.42,'#7a4468');
- sky.addColorStop(0.72,'#d96f47');sky.addColorStop(1,'#ffb35c');
+ sky.addColorStop(0,'#1d1e42');sky.addColorStop(0.45,'#4a3a5e');
+ sky.addColorStop(0.78,'#7a4a56');sky.addColorStop(1,'#c97a4a');
  c.fillStyle=sky;c.fillRect(0,0,W,horizon+2);
  var rnd=seeded(99),i;
  for(i=0;i<110;i++){var sx=rnd()*W,sy=rnd()*horizon*0.86;
@@ -552,12 +552,12 @@ function drawScene(c,W,H,spot,t,opts){
    cg.addColorStop(0,'rgba(255,170,140,0)');cg.addColorStop(0.5,'rgba(255,170,140,'+(0.10+i*0.025)+')');
    cg.addColorStop(1,'rgba(255,170,140,0)');
    c.fillStyle=cg;c.beginPath();c.ellipse(cx,cy,cw/2,7+i*2.4,0,0,7);c.fill();}
- // low sun glow on the horizon: peach sunset, not another night-blue entry
+ // amber horizon band only: deep teal + purple dusk carries the scene
  var sunX=W*0.46,sunG=c.createRadialGradient(sunX,horizon,4,sunX,horizon,300);
- sunG.addColorStop(0,'rgba(255,214,140,0.95)');sunG.addColorStop(0.18,'rgba(255,166,88,0.55)');
+ sunG.addColorStop(0,'rgba(255,214,140,0.55)');sunG.addColorStop(0.18,'rgba(255,166,88,0.28)');
  sunG.addColorStop(1,'rgba(255,140,70,0)');
  c.fillStyle=sunG;c.beginPath();c.arc(sunX,horizon,300,Math.PI,0);c.fill();
- c.fillStyle='#ffe3ae';c.beginPath();c.arc(sunX,horizon,34,Math.PI,0);c.fill();
+ c.fillStyle='#f2c98a';c.beginPath();c.arc(sunX,horizon,22,Math.PI,0);c.fill();
  // moon + halo
  var mx=W*0.86,my=horizon*0.44;
  var mg=c.createRadialGradient(mx,my,4,mx,my,110);
@@ -605,7 +605,7 @@ function drawScene(c,W,H,spot,t,opts){
  wat.addColorStop(0.68,hsl(spot.hue+18,82,12));wat.addColorStop(1,hsl(spot.hue+34,86,6));
  c.fillStyle=wat;c.fillRect(0,horizon,W,H-horizon);
  var warm=c.createLinearGradient(0,horizon,0,horizon+110);
- warm.addColorStop(0,'rgba(255,150,80,0.30)');warm.addColorStop(1,'rgba(255,150,80,0)');
+ warm.addColorStop(0,'rgba(255,150,80,0.14)');warm.addColorStop(1,'rgba(255,150,80,0)');
  c.fillStyle=warm;c.fillRect(0,horizon,W,110);
  // moon glitter path
  var rndG=seeded(21);
