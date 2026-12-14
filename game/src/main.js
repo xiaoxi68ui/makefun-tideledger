@@ -466,8 +466,10 @@ function drawFight(){
    var stLen=len*(0.16+((stI*29)%18)/100)*(0.7+f.tension/160);
    c.lineWidth=2.6;c.beginPath();
    c.moveTo(fx+len*0.52,stY);c.lineTo(fx+len*0.52+stLen,stY+Math.sin(splashT*9+stI*2)*4*motion);c.stroke();}
- c.strokeStyle='#e8f2fa';c.lineWidth=3;c.beginPath();
- c.arc(fx-len*0.475,fy+len*0.03,9,Math.PI*0.9,Math.PI*2.15);c.stroke();
+ c.strokeStyle='#ffffff';c.lineWidth=5.5;c.lineCap='round';c.beginPath();
+ c.arc(fx-len*0.475,fy+len*0.03,11,Math.PI*0.9,Math.PI*2.15);c.stroke();
+ c.fillStyle='#ff8a2a';c.beginPath();c.arc(fx-len*0.475,fy-len*0.01,6,0,7);c.fill();
+ c.strokeStyle='#fff3d6';c.lineWidth=2;c.beginPath();c.arc(fx-len*0.475,fy-len*0.01,6,0,7);c.stroke();
  R.drawFish(c,sp,fx,fy,len,-1,T,{hooked:true,struggle:(1+f.tension/55)*motion,glow:sp.rarity>=3});
  var swNow2=L.sweetZone(g,f.fish.rod);
  var surgeSoon0=f.surgeT>0||tg0.in<=1.6;
@@ -477,7 +479,7 @@ function drawFight(){
    c.strokeStyle='rgba(255,150,60,'+pulse+')';c.lineWidth=7;c.lineCap='round';c.lineJoin='round';
    for(var chI=0;chI<3;chI++){var chX=fx-len*0.52-chI*32,chY=fy+len*0.10+chI*12;
      c.beginPath();c.moveTo(chX+16,chY-17);c.lineTo(chX-6,chY+5);c.lineTo(chX+16,chY+27);c.stroke();}}
- chip(fx+len*0.02,fy+len*0.175,'FISH · '+f.depth.toFixed(0)+'m to surface','#ffffff');
+ chip(fx-len*0.46,fy+len*0.135,'FISH · '+f.depth.toFixed(0)+'m to surface','#ffffff');
  var v=L.valueOf(g,f.fish,f.combo,f.perfect,f.margin),lim=L.lineLimit(g,f.fish.rod),sw=L.sweetZone(g,f.fish.rod);
  var adv=L.fightAdvice(g,f);
  // ONE instruction, big: banner, button and coach used to repeat each
@@ -487,7 +489,7 @@ function drawFight(){
  if(adv.action==='RELEASE'){instr='RELEASE!';instrColor='#ff9a7a';
    detail='ride it clean = margin +'+Math.round(v.marginStep*100)+'% ('+f.margin+'/5)';}
  else if(adv.action==='RELEASE_SOON'){instr='RELEASE IN '+tg0.in.toFixed(1)+'s';instrColor='#ffb04e';
-   detail=adv.temper+' +'+adv.surgePow+(peakKnown?' decays · peak ~'+adv.releasePeak+' released':'')+' · clean ride +'+Math.round(v.marginStep*100)+'%';}
+   detail=adv.temper+' +'+adv.surgePow+(peakKnown?' decays to +'+Math.max(0,adv.releasePeak-Math.round(f.tension))+' · peak ~'+adv.releasePeak+' released':'')+' · clean ride +'+Math.round(v.marginStep*100)+'%';}
  else if(adv.action==='HOLD_SLACK'){instr='HOLD — LINE SLACK';instrColor='#ff9a7a';
    detail='hook-hold drains below 18 tension';}
  else if(adv.action==='EASE_OFF'){instr='EASE OFF';instrColor='#ffb04e';
@@ -666,11 +668,11 @@ function drawCaught(){
  // goal bar: earned (gold) + hold (green) against the 60,000g marker, so
  // a hold that carries you over the line visibly crosses it
  var goalTotal=g.earned+holdWorth;
- var goalScale=Math.max(L.GOAL_GOLD*1.08,goalTotal);
+ var goalScale=L.GOAL_GOLD*1.08; // fixed scale: earned fills its true share of the goal
  var gbX=84,gbW=410,gbY=544;
  R.rr(c,gbX,gbY,gbW,20,10);c.fillStyle='rgba(4,16,28,0.9)';c.fill();
  var earnedW=gbW*L.clamp(g.earned/goalScale,0,1);
- var holdW=gbW*L.clamp(holdWorth/goalScale,0,1);
+ var holdW=Math.min(gbW-earnedW,gbW*L.clamp(holdWorth/goalScale,0,1));
  if(earnedW>0){R.rr(c,gbX,gbY,Math.max(20,earnedW),20,10);c.fillStyle='#ffb04e';c.fill();}
  if(holdW>0){c.fillStyle='#46e68c';c.fillRect(gbX+earnedW,gbY,holdW,20);
    c.strokeStyle='rgba(6,60,34,0.55)';c.lineWidth=2;
@@ -944,7 +946,7 @@ function drawMarket(){
  if(g.day>=L.DAYS)btn(852,174,380,42,g.freePlay?'END FREE FISHING →':'FINAL LEDGER →',function(){
    if(g.hold.length&&!ui.confirmFinal){ui.confirmFinal=true;toast('Hold still has '+g.hold.length+' unsold fish — sell, or press FINAL LEDGER again.');return;}
    L.nextDay(g);save();ui.screen='end';},{primary:true,size:20});
- else if(castsLeft>0)btn(852,174,380,42,'BACK TO FISHING ('+castsLeft+' casts)',function(){
+ else if(castsLeft>0)btn(852,174,380,42,'BACK TO FISHING · CAST '+(g.cast+1)+' NEXT · '+castsLeft+' LEFT',function(){
    ui.screen='spot';g.phase='spot';},{primary:true,size:18});
  else btn(852,174,380,42,'SLEEP → DAY '+(g.day+1),function(){sleep();},{primary:true,size:20});
  coach(g.tutorial===5?'Tutorial 6/6: every temper has a counter bait — see BAITS + RODS.':
