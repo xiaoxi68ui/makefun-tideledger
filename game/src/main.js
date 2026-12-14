@@ -43,7 +43,7 @@ function stageShot(kind){
  g.hold=[{species:9,weight:2.6,combo:4,perfect:true,margin:0,day:3,bait:'meat',rod:'moonbone'}];
  g.hold.forEach(function(e){e.value=L.valueOf(g,{species:e.species,weight:e.weight,bait:e.bait,rod:e.rod},e.combo,e.perfect,e.margin).total;});
  g.log={0:4,1:3,5:2,8:2,9:1,10:1,13:1,14:1};g.records={0:0.7,1:1.4,5:3.9,8:3.1,9:2.6,10:5.8,13:5.2,14:3.4};g.bestCombo=14;
- g.favor='chumline';g.favorDay=3;g.favorOffers=[]; // dawn favor: bites faster, ledger math untouched
+ g.favor='chumline';g.favorDay=3;g.favorOffers=[];g.favorPassed=['auction','tarline']; // dawn favor: bites faster, ledger math untouched
  if(kind==='cover'){ui.screen='fight';
    var fish={species:13,weight:8.4,depth:34};
    var f=L.startFight(g,fish,true);f.depth=18;f.tension=72;f.combo=14;f.sweetTime=9.4;f.margin=2;
@@ -61,7 +61,7 @@ function stageShot(kind){
  else if(kind==='aim'){ui.screen='aim';g.phase='aim';ui.aimDepth=46;ui.bait='meat';}
  else if(kind==='log'){ui.screen='spot';ui.logOpen=true;}
  else if(kind==='end'){g.day=7;g.earned=58400;g.gold=12900;g.won=true;g.ended=true;ui.screen='end';}
- else if(kind==='settle'){g.favor='chumline';g.favorDay=7;g.day=7;g.spot=5;g.earned=58400;g.gold=12900;g.cast=7;g.caught=41;g.bestCombo=21;
+ else if(kind==='settle'){g.favor='chumline';g.favorDay=7;g.favorPassed=['deepcharm','marginink'];g.day=7;g.spot=5;g.earned=58400;g.gold=12900;g.cast=7;g.caught=41;g.bestCombo=21;
    g.log[23]=1;g.rod='moonbone';g.hold=[{species:23,weight:44.6,combo:21,perfect:true,margin:3,day:7,bait:'moon',rod:'moonbone'},
      {species:20,weight:5.4,combo:9,perfect:false,margin:1,day:7,value:1240},
      {species:22,weight:11.2,combo:12,perfect:true,margin:2,day:7,value:3980}];
@@ -212,9 +212,12 @@ function topBar(){
  var prog=L.clamp(g.earned/L.GOAL_GOLD,0,1);
  R.rr(c,216,58,520,5,2.5);c.fillStyle='rgba(120,180,220,0.25)';c.fill();
  if(prog>0){R.rr(c,216,58,520*prog,5,2.5);c.fillStyle=prog>=1?'#7dffb0':'#ffd98a';c.fill();}
+ if(SHOT){R.txt(c,'LET GO OF THE SURGE — OR SNAP',W-30,40,16.5,'#ffb04e','right',900);}
+ else{
  btn(W-316,20,92,38,'LOG (L)',function(){ui.logOpen=!ui.logOpen;},{size:15});
  btn(W-214,20,92,38,'HELP (H)',function(){ui.help=!ui.help;},{size:15});
  btn(W-112,20,92,38,A.isMuted()?'SOUND OFF':'SOUND ON',function(){A.toggleMute();},{size:14});
+ }
 }
 function coach(text){
  R.panel(c,24,H-46,780,36,'rgba(5,20,34,0.88)','rgba(255,217,138,0.5)');
@@ -428,11 +431,20 @@ function drawAimWait(){
 function drawFight(){
  var f=g.fight,sp=L.SPECIES[f.fish.species],spot=L.SPOTS[g.spot];
  var scene=R.drawScene(c,W,H,spot,T,{hideDepth:true});
- var tip=R.drawBoat(c,214,scene.horizon+10,T,f.tension,ui.reeling,L.rodById(f.fish.rod||g.rod).hue);
- topBar();
- chip(88,82,'YOU','#ffd98a'); // direct labels: no guessing who is who
+ var tip=R.drawBoat(c,214,scene.horizon+36,T,f.tension,ui.reeling,L.rodById(f.fish.rod||g.rod).hue);
+ // cream title + slogan banner: the cover reads at thumbnail size
+ var tideF=L.tideAt(g);
+ R.rr(c,14,8,W-28,76,14);c.fillStyle='#f6ead2';c.fill();
+ c.strokeStyle='#c94f3d';c.lineWidth=3;R.rr(c,14,8,W-28,76,14);c.stroke();
+ R.txt(c,'TIDE LEDGER',36,34,40,'#16324a','left',900);
+ R.txt(c,'LET GO OF THE SURGE — OR SNAP THE LINE',38,66,23,'#c94f3d','left',900);
+ R.txt(c,'DAY '+g.day+' / '+L.DAYS+'  ·  CAST '+Math.min(g.cast+1,L.castsToday(g))+' / '+L.castsToday(g)+
+   '  ·  '+tideF.name+' ×'+tideF.price.toFixed(2),W-36,30,18,'#16324a','right',900);
+ R.txt(c,'GOLD '+g.gold+'g  ·  '+(g.freePlay?('FREE +'+(g.freeEarned||0)+'g'):('EARNED '+g.earned+' / '+L.GOAL_GOLD+'g')),
+   W-36,60,18,'#8a5a1e','right',900);
+ chip(56,100,'YOU','#ffd98a'); // direct labels: no guessing who is who
  var fx=W*0.395,fy=R.depthY(scene,H,Math.max(2,f.depth));
- fy=Math.max(338,Math.min(fy,H-330));
+ fy=Math.max(344,Math.min(fy,H-330));
  // hero fish: body+bill+tail spans ~60% of frame width (cover focus)
  var len=Math.min(620,372+sp.rarity*44+Math.min(f.fish.weight,24)*4);
  var tg0=L.telegraph(g,f);
@@ -484,13 +496,22 @@ function drawFight(){
    (adv.sweetTopIn>0?' · sweet top in '+adv.sweetTopIn.toFixed(1)+'s':'');}
  if(g.tutorial>=3&&g.tutorial<6&&!SHOT)
    detail='Tutorial '+(g.tutorial+1)+'/6 · '+detail;
- R.panel(c,24,462,844,54,adv.action==='RELEASE'?'rgba(70,20,10,0.92)':'rgba(5,20,34,0.85)',
+ R.panel(c,24,458,W-48,54,adv.action==='RELEASE'?'rgba(70,20,10,0.92)':'rgba(5,20,34,0.88)',
    adv.action==='RELEASE'||adv.action==='RELEASE_SOON'?'rgba(255,150,60,0.85)':'rgba(255,176,78,0.65)');
- c.fillStyle=adv.action==='HOLD'?'#46e68c':'#ff8a2a';R.rr(c,24,462,10,54,5);c.fill();
- R.txt(c,instr,52,490,34,instrColor,'left',900);
- R.txt(c,detail,796,490,15.5,'#ffd98a','right',800);
+ c.fillStyle=adv.action==='HOLD'?'#46e68c':'#ff8a2a';R.rr(c,24,458,10,54,5);c.fill();
+ R.txt(c,instr,52,486,38,instrColor,'left',900);
+ R.txt(c,detail,W-92,486,17,'#ffd98a','right',800);
+ // worth formula as a bottom cream banner, big enough to audit at a glance
+ R.rr(c,24,518,W-48,42,12);c.fillStyle='#f6ead2';c.fill();
+ c.strokeStyle='rgba(201,79,61,0.8)';c.lineWidth=2;R.rr(c,24,518,W-48,42,12);c.stroke();
+ var formula='WORTH  '+sp.base+'g/kg × '+f.fish.weight.toFixed(1)+'kg × tide '+v.tide.toFixed(2)+
+   (v.valueMult!==1?' × bait/rod '+v.valueMult.toFixed(2):'')+
+   ' × combo '+v.comboMult.toFixed(2)+' × margin '+v.marginMult.toFixed(2)+
+   (f.perfect?' × perfect '+v.perfectMult:'');
+ R.txt(c,formula,44,540,24,'#16324a','left',900);
+ R.txt(c,'= '+v.total+'g',W-44,540,30,'#1d7a44','right',900);
  // ring countdown: the surge clock as a draining ring, readable at a glance
- (function(){var rx=830,ry=489,rr2=19;
+ (function(){var rx=W-56,ry=485,rr2=19;
    var frac=f.surgeT>0?L.clamp(f.surgeT/Math.max(0.1,f.surgeDur),0,1)
      :L.clamp(1-tg0.in/4.5,0,1);
    c.strokeStyle='rgba(160,210,240,0.35)';c.lineWidth=5;
@@ -500,46 +521,50 @@ function drawFight(){
    c.arc(rx,ry,rr2,-Math.PI/2,-Math.PI/2+frac*Math.PI*2);c.stroke();
    R.txt(c,f.surgeT>0?'!':tg0.in.toFixed(1),rx,ry+1,13,'#ffffff','center',900);})();
  // right ledger panel, decluttered: name, value, formula, stamps, bars
- R.panel(c,W-388,84,364,364,'rgba(5,20,34,0.9)','rgba(255,217,138,0.55)');
- R.txt(c,sp.name.toUpperCase(),W-206,110,24,'#ffffff','center',900);
- R.txt(c,L.RARITY[sp.rarity]+' · '+f.fish.weight.toFixed(1)+' kg · '+sp.base+'g/kg · '+L.temperOf(sp).name,W-206,134,15,'#bfe9ff','center',700);
+ R.panel(c,W-388,96,364,352,'rgba(5,20,34,0.9)','rgba(255,217,138,0.55)');
+ c.save();c.translate(W-104,100);c.rotate(-0.10);
+ c.strokeStyle='rgba(255,110,90,0.95)';c.lineWidth=2.6;R.rr(c,-62,-17,124,34,7);c.stroke();
+ R.txt(c,'HOOKED!',0,1,20,'#ffb0a0','center',900);c.restore();
+ R.txt(c,sp.name.toUpperCase(),W-240,124,25,'#ffffff','center',900);
+ R.txt(c,L.RARITY[sp.rarity]+' · '+f.fish.weight.toFixed(1)+' kg · '+sp.base+'g/kg · '+L.temperOf(sp).name,W-206,148,15,'#bfe9ff','center',700);
  var counter=L.BAITS.filter(function(b){return b.calms===L.temperOf(sp).name;})[0];
  var countered=f.mods&&f.mods.calms===L.temperOf(sp).name;
  R.txt(c,(f.fish.bait?L.baitById(f.fish.bait).name:'—')+' × '+L.rodById(f.fish.rod||g.rod).name.replace(' Rod','')+
    (counter?(countered?' · calms '+L.temperOf(sp).name+' ✓':' · counter: '+counter.name):''),
-   W-206,154,15,countered?'#7dffb0':'#ffd98a','center',800);
- R.txt(c,v.total+'g',W-206,200,58,'#7dffb0','center',900);
- R.txt(c,sp.base+'g/kg × '+f.fish.weight.toFixed(1)+'kg × tide '+v.tide.toFixed(2)+(v.valueMult!==1?' × bait/rod '+v.valueMult.toFixed(2):''),W-206,234,15,'#dff3ff','center',600);
- R.txt(c,'× combo '+v.comboMult.toFixed(2)+' × margin '+v.marginMult.toFixed(2)+(f.perfect?' × perfect '+v.perfectMult:''),W-206,254,15,'#7dffb0','center',700);
- R.txt(c,'DEPTH '+f.depth.toFixed(0)+'m → 0 · COMBO ×'+v.comboMult.toFixed(2)+' · HOLD '+g.hold.length,W-206,274,13.5,'#9fc6dd','center',800);
- R.txt(c,'MARGIN',W-364,298,12,'#9fc6dd','left',800);
+   W-206,170,15,countered?'#7dffb0':'#ffd98a','center',800);
+ R.txt(c,v.total+'g',W-206,216,62,'#7dffb0','center',900);
+ R.txt(c,'DEPTH '+f.depth.toFixed(0)+'m → 0 · COMBO ×'+v.comboMult.toFixed(2)+' · HOLD '+g.hold.length,W-206,252,14,'#9fc6dd','center',800);
+ R.txt(c,'MARGIN',W-364,280,12,'#9fc6dd','left',800);
  for(var ms=0;ms<L.MARGIN_MAX;ms++){var mx2=W-288+ms*54;
-   c.save();c.translate(mx2,298);c.rotate(-0.06);
+   c.save();c.translate(mx2,280);c.rotate(-0.06);
    if(ui.stampT>0&&ms===f.margin-1){var sc2=1+ui.stampT*0.4;c.scale(sc2,sc2);}
    c.strokeStyle=ms<f.margin?'rgba(255,110,90,0.95)':'rgba(150,190,220,0.35)';c.lineWidth=2.4;
    if(ms<f.margin){c.fillStyle='rgba(255,110,90,0.16)';R.rr(c,-26,-16,52,32,7);c.fill();}
    R.rr(c,-26,-16,52,32,7);c.stroke();
    R.txt(c,ms<f.margin?'+'+Math.round(v.marginStep*100)+'%':'·',0,1,17,ms<f.margin?'#ffb0a0':'#7d9db5','center',900);c.restore();}
- R.txt(c,'FISH STAMINA',W-364,324,13,'#9fc6dd','left',800);
- R.txt(c,Math.ceil(f.stamina)+' / '+f.maxStamina,W-48,324,13.5,'#ffd9b0','right',800);
- bar(W-364,334,316,14,f.stamina/f.maxStamina,'#c98a4e');
- R.txt(c,'HOOK-HOLD',W-364,360,13,'#9fc6dd','left',800);
- R.txt(c,Math.round(f.hook)+'%',W-48,360,13.5,f.hook<35?'#ff9a7a':'#bfe9ff','right',800);
- bar(W-364,370,316,12,f.hook/100,f.hook<35?'#ff5a3c':'#4ecbff');
+ R.txt(c,'FISH STAMINA',W-364,306,13,'#9fc6dd','left',800);
+ R.txt(c,Math.ceil(f.stamina)+' / '+f.maxStamina,W-48,306,13.5,'#ffd9b0','right',800);
+ bar(W-364,316,316,14,f.stamina/f.maxStamina,'#c98a4e');
+ R.txt(c,'HOOK-HOLD',W-364,342,13,'#9fc6dd','left',800);
+ R.txt(c,Math.round(f.hook)+'%',W-48,342,13.5,f.hook<35?'#ff9a7a':'#bfe9ff','right',800);
+ bar(W-364,352,316,12,f.hook/100,f.hook<35?'#ff5a3c':'#4ecbff');
  // Favor status card: today's paid downside, visible in the fight
  // (the surge telegraph lives in the banner + ring, not repeated here)
  var fvFight=L.activeFavor(g);
- R.rr(c,W-364,392,316,44,10);
+ R.rr(c,W-364,372,316,66,10);
  c.fillStyle=fvFight?'rgba(16,64,44,0.92)':'rgba(18,40,56,0.9)';c.fill();
  c.strokeStyle=fvFight?'rgba(125,255,176,0.65)':'rgba(140,220,255,0.35)';
  c.lineWidth=1.6;c.stroke();
- R.txt(c,fvFight?('★ FAVOR · '+fvFight.name.toUpperCase()):'NO FAVOR TODAY',
-   W-348,406,14.5,fvFight?'#7dffb0':'#9fc6dd','left',900);
+ R.txt(c,fvFight?('★ HARBOR FAVOR · '+fvFight.name.toUpperCase()):'NO FAVOR TODAY',
+   W-348,390,16.5,fvFight?'#7dffb0':'#9fc6dd','left',900);
  R.txt(c,fvFight?fvFight.short:'declined at dawn — full price, no downside',
-   W-348,425,13.5,'#dff3ff','left',700);
+   W-348,411,14.5,'#dff3ff','left',700);
+ var passed=(g.favorPassed||[]).map(function(id){var pf=L.favorById(id);return pf?pf.name:id;});
+ if(passed.length)R.txt(c,'passed at dawn: '+passed.join(' · '),
+   W-348,429,13,'#9fc6dd','left',600);
  // tension bar full width now the duplicate hold-button is gone
- var bx=90,bw=W-180,by=H-128;
- R.panel(c,64,by-46,bw+52,118,'rgba(5,20,34,0.92)','rgba(140,220,255,0.5)');
+ var bx=90,bw=W-180,by=H-104;
+ R.panel(c,64,by-44,bw+52,92,'rgba(5,20,34,0.92)','rgba(140,220,255,0.5)');
  R.txt(c,'LINE TENSION',bx,by-24,16,'#9fc6dd','left',800);
  R.txt(c,'HOLD +'+Math.round(adv.holdRate)+'/s · snap in '+adv.snapIn.toFixed(1)+'s if held',
    bx+170,by-24,15,'#dff3ff','left',700);
@@ -563,19 +588,25 @@ function drawFight(){
 }
  [sw[0],sw[1]].forEach(function(vv){var tx=bx+bw*vv/lim;
    c.strokeStyle='#bfffd9';c.lineWidth=2.4;c.beginPath();c.moveTo(tx,by);c.lineTo(tx,by+34);c.stroke();
-   R.txt(c,''+vv,tx,by+52,13,'#7dffb0','center',800);});
+   R.txt(c,''+vv,tx,by+47,13,'#7dffb0','center',800);});
  c.fillStyle='#ffffff';c.beginPath();
  c.moveTo(bx+tw,by-4);c.lineTo(bx+tw-8,by-16);c.lineTo(bx+tw+8,by-16);c.closePath();c.fill();
  R.txt(c,'SLACK<18',bx+bw*9/lim,by+18,11,'#dff3ff','center',800);
- R.txt(c,'SWEET '+sw[0]+'–'+sw[1],(sx1+sx2)/2,by+52,13,'#7dffb0','center',800);
+ R.txt(c,'SWEET '+sw[0]+'–'+sw[1],(sx1+sx2)/2,by+47,13,'#7dffb0','center',800);
  R.txt(c,'DANGER',bx+bw*(lim-7)/lim,by+18,11,'#ffffff','center',900);
- R.txt(c,'SNAP '+lim,bx+bw,by+52,13,'#ff9a7a','right',800);
+ R.txt(c,'SNAP '+lim,bx+bw,by+47,13,'#ff9a7a','right',800);
  // bottom scale strip: the whole game in one line, favor included
  var fv=L.activeFavor(g);
- R.panel(c,24,H-46,W-48,36,'rgba(5,20,34,0.88)','rgba(255,217,138,0.35)');
- R.txt(c,'24 SPECIES · 6 WATERS · 10 BAITS · 7 RODS · 9 FAVORS · 7 DAYS',44,H-27,16,'#ffd98a','left',900);
- R.txt(c,'EARN 60,000g IN 7 DAYS — OR LAND THE LEVIATHAN',
-   W-44,H-27,14.5,fv?'#7dffb0':'#9fc6dd','right',800);
+ R.panel(c,24,H-44,W-48,34,'rgba(5,20,34,0.88)','rgba(255,217,138,0.35)');
+ R.txt(c,'24 SPECIES · 6 WATERS · 10 BAITS · 7 RODS · 9 FAVORS · 7 DAYS',44,H-26,16,'#ffd98a','left',900);
+ if(SHOT){R.txt(c,'EARN 60,000g IN 7 DAYS — OR LAND THE LEVIATHAN',
+   W-44,H-26,14.5,'#7dffb0','right',800);}
+ else{
+  R.txt(c,'EARN 60,000g IN 7 DAYS — OR LAND THE LEVIATHAN',W-330,H-26,14,'#9fc6dd','right',800);
+  btn(W-316,H-41,92,28,'LOG (L)',function(){ui.logOpen=!ui.logOpen;},{size:13});
+  btn(W-216,H-41,92,28,'HELP (H)',function(){ui.help=!ui.help;},{size:13});
+  btn(W-116,H-41,92,28,A.isMuted()?'SOUND OFF':'SOUND ON',function(){A.toggleMute();},{size:12});
+ }
 }
 function caughtNext(){
  if(g.won&&g.day>=L.DAYS){resolveCast('caught');ui.screen='market';g.phase='market';}
@@ -833,20 +864,20 @@ function drawMarket(){
    var pickOf={};baitPicks.forEach(function(pk){pickOf[pk.id]=pk;});
    R.txt(c,'BAITS — ★ today\'s 3 picks for '+L.SPOTS[g.spot].name,64,248,17.5,'#ffd98a','left',900);
    L.BAITS.forEach(function(b,i){
-     var cx=56+(i%2)*298,cy=258+Math.floor(i/2)*60,locked=!L.baitUnlocked(g,b);
+     var cx=56+(i%2)*298,cy=256+Math.floor(i/2)*62,locked=!L.baitUnlocked(g,b);
      var hover=mouse.x>=cx&&mouse.x<=cx+288&&mouse.y>=cy&&mouse.y<=cy+56;
      var lift=hover&&!locked?-2:0;
      c.save();if(hover&&!locked){c.shadowColor='rgba(0,0,0,0.55)';c.shadowBlur=12;c.shadowOffsetY=4;}
-     R.rr(c,cx,cy+lift,288,56,12);
-     c.fillStyle=locked?'rgba(18,30,42,0.9)':hover?'rgba(30,84,118,0.95)':'rgba(16,54,82,0.92)';c.fill();c.restore();
-     c.strokeStyle=locked?'rgba(120,150,175,0.30)':pickOf[b.id]?'rgba(255,207,63,0.95)':'hsla('+(BAIT_HUE[b.id]||200)+',85%,65%,'+(hover?0.95:0.55)+')';
-     c.lineWidth=hover||pickOf[b.id]?2.4:1.3;R.rr(c,cx,cy+lift,288,56,12);c.stroke();
+     R.rr(c,cx,cy+lift,288,58,12);
+     c.fillStyle=locked?'rgba(18,30,42,0.9)':hover?'rgba(30,84,118,0.95)':pickOf[b.id]?'rgba(16,54,82,0.95)':'rgba(13,42,66,0.78)';c.fill();c.restore();
+     c.strokeStyle=locked?'rgba(120,150,175,0.30)':pickOf[b.id]?'rgba(255,207,63,0.95)':'hsla('+(BAIT_HUE[b.id]||200)+',85%,65%,'+(hover?0.95:0.32)+')';
+     c.lineWidth=hover||pickOf[b.id]?2.4:1.1;R.rr(c,cx,cy+lift,288,58,12);c.stroke();
      if(pickOf[b.id]&&!locked)R.txt(c,'★',cx+13,cy+13+lift,16,'#ffcf3f','center',900);
      baitIcon(cx+34,cy+28+lift,22,b.id,locked);
-     R.txt(c,b.name,cx+66,cy+15+lift,18,locked?'#8fa5b5':'#ffffff','left',800);
+     R.txt(c,b.name,cx+66,cy+15+lift,19,locked?'#8fa5b5':'#ffffff','left',800);
      if(!locked)R.txt(c,'×'+g.baits[b.id],cx+276,cy+15+lift,15,g.baits[b.id]?'#7dffb0':'#ff9a7a','right',900);
      if(locked)R.txt(c,'unlocks at '+b.unlock+'g earned',cx+66,cy+40+lift,13,'#7d8f9c','left',600);
-     else R.txt(c,pickOf[b.id]?('★ '+pickOf[b.id].reason):BAIT_ONE[b.id],cx+66,cy+40+lift,13.5,pickOf[b.id]?'#ffdf8a':'#bfe9ff','left',700);
+     else R.txt(c,pickOf[b.id]?('★ '+pickOf[b.id].reason):BAIT_ONE[b.id],cx+66,cy+40+lift,pickOf[b.id]?13:14.5,pickOf[b.id]?'#ffdf8a':'#bfe9ff','left',700);
      if(locked)R.txt(c,'LOCKED',cx+276,cy+15+lift,12,'#7d8f9c','right',800);
      else btn(cx+196,cy+24+lift,84,28,'BUY '+L.baitPrice(g,b.id)+'g',function(){
        if(L.buyBait(g,b.id)){A.sfx.buy();L.advanceTutorial(g,5);save();}
@@ -855,7 +886,7 @@ function drawMarket(){
    });
    R.panel(c,668,224,568,352,'rgba(10,40,62,0.9)','rgba(255,217,138,0.5)');
    R.txt(c,'RODS — pick one, it changes the fight',688,248,18,'#ffd98a','left',900);
-   L.RODS.forEach(function(r,i){var y=260+i*44,owned=g.rods[r.id],eq=g.rod===r.id,locked=!L.rodUnlocked(g,r);
+   L.RODS.forEach(function(r,i){var y=258+i*45,owned=g.rods[r.id],eq=g.rod===r.id,locked=!L.rodUnlocked(g,r);
      R.rr(c,684,y,536,42,10);
      c.fillStyle=eq?'rgba(255,138,42,0.30)':owned?'rgba(30,80,50,0.55)':'rgba(18,58,86,0.8)';c.fill();
      c.strokeStyle=eq?'#ffb04e':'rgba(140,220,255,0.3)';c.lineWidth=eq?2.2:1.1;c.stroke();
@@ -865,9 +896,9 @@ function drawMarket(){
      c.strokeStyle='rgba(248,254,255,0.85)';c.lineWidth=1.6;c.beginPath();
      c.moveTo(748,y+7);c.lineTo(748,y+25);c.stroke();
      c.beginPath();c.arc(744,y+25,4,0,Math.PI*1.25);c.stroke();
-     R.txt(c,r.name,760,y+13,17.5,locked?'#8fa5b5':'#fff','left',800);
+     R.txt(c,r.name,760,y+13,18.5,locked?'#8fa5b5':'#fff','left',800);
      R.txt(c,locked?'unlocks at '+r.unlock+'g earned':eq?r.short:rodDiff(r),
-       760,y+32,14,locked?'#7d8f9c':eq?'#ffd98a':'#9fe8bb','left',700);
+       760,y+32,14.5,locked?'#7d8f9c':eq?'#ffd98a':'#9fe8bb','left',700);
      if(eq)R.txt(c,'IN HAND ✓',1204,y+21,14,'#ffd98a','right',900);
      else if(owned)btn(1096,y+5,108,32,'EQUIP',function(){L.equipRod(g,r.id);A.sfx.click();L.advanceTutorial(g,5);toast(r.name+' in hand.');save();},{size:14});
      else if(locked)R.txt(c,'LOCKED',1204,y+21,13,'#7d8f9c','right',800);

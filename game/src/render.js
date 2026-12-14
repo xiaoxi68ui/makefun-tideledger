@@ -74,7 +74,7 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
   c.fillStyle=g;c.beginPath();c.arc(0,0,len*0.8,0,7);c.fill();}
  var dark=opts.shadow?0.42:1;
  // tail + fins behind body
- c.fillStyle=hsl(sp.hue+18,80,opts.shadow?16:52,0.92);
+ c.fillStyle=hsl(sp.hue+18,80,opts.shadow?30:52,0.92);
  if(sp.shape==='squid'){
    for(var k=-3;k<=3;k++){c.strokeStyle=hsl(sp.hue+10,75,opts.shadow?18:55,0.95);
      c.lineWidth=Math.max(2,len*0.028);c.lineCap='round';c.beginPath();
@@ -132,10 +132,10 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
   body.addColorStop(0,hsl(228,78,20));body.addColorStop(0.34,hsl(216,82,34));
   body.addColorStop(0.68,hsl(198,76,44));body.addColorStop(1,hsl(46,52,66));
  }else{
- body.addColorStop(0,hsl(sp.hue-24,72,(opts.shadow?20:70)*1));
- body.addColorStop(0.34,hsl(sp.hue,84,opts.shadow?15:52));
- body.addColorStop(0.72,hsl(sp.hue+16,78,opts.shadow?12:40));
- body.addColorStop(1,hsl(sp.hue+38,55,opts.shadow?16:66));
+ body.addColorStop(0,hsl(sp.hue-24,72,opts.shadow?34:70));
+ body.addColorStop(0.34,hsl(sp.hue,84,opts.shadow?28:52));
+ body.addColorStop(0.72,hsl(sp.hue+16,78,opts.shadow?22:40));
+ body.addColorStop(1,hsl(sp.hue+38,55,opts.shadow?30:66));
  }
  var pts=bodyPath(c,sp,len,h,wag,t,struggle);
  c.fillStyle=body;c.fill();
@@ -538,12 +538,12 @@ function spotProps(c,W,H,spot,t,horizon){
 function drawScene(c,W,H,spot,t,opts){
  opts=opts||{};var horizon=H*0.235;
  var sky=c.createLinearGradient(0,0,0,horizon*1.25);
- sky.addColorStop(0,'#081831');sky.addColorStop(0.52,'#1d3d63');
- sky.addColorStop(0.82,'#7a4a63');sky.addColorStop(1,'#e8834f');
+ sky.addColorStop(0,'#2b2a5e');sky.addColorStop(0.42,'#7a4468');
+ sky.addColorStop(0.72,'#d96f47');sky.addColorStop(1,'#ffb35c');
  c.fillStyle=sky;c.fillRect(0,0,W,horizon+2);
  var rnd=seeded(99),i;
  for(i=0;i<110;i++){var sx=rnd()*W,sy=rnd()*horizon*0.86;
-   c.globalAlpha=(0.18+rnd()*0.75)*(1-sy/horizon*0.6);c.fillStyle='#eaf4ff';
+   c.globalAlpha=(0.10+rnd()*0.45)*(1-sy/horizon*0.7);c.fillStyle='#eaf4ff';
    var ss=rnd()<0.12?2.6:1.5;c.fillRect(sx,sy,ss,ss);}
  c.globalAlpha=1;
  // dusk cloud bands
@@ -552,6 +552,12 @@ function drawScene(c,W,H,spot,t,opts){
    cg.addColorStop(0,'rgba(255,170,140,0)');cg.addColorStop(0.5,'rgba(255,170,140,'+(0.10+i*0.025)+')');
    cg.addColorStop(1,'rgba(255,170,140,0)');
    c.fillStyle=cg;c.beginPath();c.ellipse(cx,cy,cw/2,7+i*2.4,0,0,7);c.fill();}
+ // low sun glow on the horizon: peach sunset, not another night-blue entry
+ var sunX=W*0.46,sunG=c.createRadialGradient(sunX,horizon,4,sunX,horizon,300);
+ sunG.addColorStop(0,'rgba(255,214,140,0.95)');sunG.addColorStop(0.18,'rgba(255,166,88,0.55)');
+ sunG.addColorStop(1,'rgba(255,140,70,0)');
+ c.fillStyle=sunG;c.beginPath();c.arc(sunX,horizon,300,Math.PI,0);c.fill();
+ c.fillStyle='#ffe3ae';c.beginPath();c.arc(sunX,horizon,34,Math.PI,0);c.fill();
  // moon + halo
  var mx=W*0.86,my=horizon*0.44;
  var mg=c.createRadialGradient(mx,my,4,mx,my,110);
@@ -598,6 +604,9 @@ function drawScene(c,W,H,spot,t,opts){
  wat.addColorStop(0,hsl(spot.hue,70,31));wat.addColorStop(0.30,hsl(spot.hue,76,20));
  wat.addColorStop(0.68,hsl(spot.hue+18,82,12));wat.addColorStop(1,hsl(spot.hue+34,86,6));
  c.fillStyle=wat;c.fillRect(0,horizon,W,H-horizon);
+ var warm=c.createLinearGradient(0,horizon,0,horizon+110);
+ warm.addColorStop(0,'rgba(255,150,80,0.30)');warm.addColorStop(1,'rgba(255,150,80,0)');
+ c.fillStyle=warm;c.fillRect(0,horizon,W,110);
  // moon glitter path
  var rndG=seeded(21);
  for(i=0;i<70;i++){var gy=horizon+6+rndG()*(H-horizon-90);

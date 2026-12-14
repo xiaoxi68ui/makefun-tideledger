@@ -174,7 +174,7 @@ function activeFavor(g){ // only today's chosen favor counts, ever
  if(!g||!g.favor||g.favorDay!==g.day)return null;return favorById(g.favor);}
 function favorCost(g,f){return f.cost+(g.day-1)*30;} // later days, richer harbor
 function rollFavorOffers(g){
- g.favor=null;g.favorDay=g.day;g.favorOffers=[];
+ g.favor=null;g.favorDay=g.day;g.favorOffers=[];g.favorPassed=[];
  if(g.day<2&&!g.freePlay)return g.favorOffers; // day 1 teaches the basics first
  var pool=FAVORS.slice();
  var fr=mulberry((g.seed^Math.imul(g.day,2654435761))>>>0); // own stream: offers never perturb market/fish rng
@@ -185,10 +185,11 @@ function chooseFavor(g,id){
  if(!g||g.favor||!Array.isArray(g.favorOffers)||g.favorOffers.indexOf(id)<0)return false;
  var f=favorById(id);if(!f)return false;
  var cost=favorCost(g,f);if(g.gold<cost)return false;
- g.gold-=cost;g.favor=id;g.favorDay=g.day;g.favorOffers=[];return true;}
+ g.gold-=cost;g.favor=id;g.favorDay=g.day;
+ g.favorPassed=g.favorOffers.filter(function(o){return o!==id;});g.favorOffers=[];return true;}
 function declineFavor(g){
  if(!g||g.favor||!g.favorOffers||!g.favorOffers.length)return false;
- g.favor='none';g.favorDay=g.day;g.favorOffers=[];return true;}
+ g.favor='none';g.favorDay=g.day;g.favorPassed=g.favorOffers.slice();g.favorOffers=[];return true;}
 var GOAL_GOLD=60000, DAYS=7, CASTS_PER_DAY=8;
 // Temper: each body shape surges differently, telegraphed before it pulls.
 // Reading the temper (not mashing) is how you earn Margin notes.
@@ -212,7 +213,7 @@ function newGame(seed){
   rods:{harbor:true},rod:'harbor',gear:{},hold:[],log:{},records:{},
   contracts:[],market:{},caught:0,snapped:0,escaped:0,bestCombo:0,won:false,ended:false,
   phase:'spot',fight:null,lastCatch:null,dayEarned:0,daySales:[],freePlay:false,freeEarned:0,tutorial:0,
-  favor:null,favorDay:0,favorOffers:[]};
+  favor:null,favorDay:0,favorOffers:[],favorPassed:[]};
 }
 // Progressive teaching: one mechanic at a time, in play order.
 // 0 pick a spot -> 1 bait+depth -> 2 strike on ! -> 3 sweet zone ->
@@ -519,6 +520,13 @@ function sanitize(raw){
       if(favorById(id)&&g.favorOffers.indexOf(id)<0&&g.favorOffers.length<3)
         g.favorOffers.push(id);});
     if(g.day<2&&!g.freePlay)g.favorOffers=[]; // day 1 never offers
+  }
+  // passed favors: display-only record of the dawn 3-choice, never an effect
+  g.favorPassed=[];
+  if(g.favor&&Array.isArray(raw.favorPassed)){
+    raw.favorPassed.forEach(function(id){
+      if(favorById(id)&&id!==g.favor&&g.favorPassed.indexOf(id)<0&&g.favorPassed.length<3)
+        g.favorPassed.push(id);});
   }
   if(raw.baits)BAITS.forEach(function(b){g.baits[b.id]=clamp(Math.floor(raw.baits[b.id])||0,0,999);});
   BAITS.forEach(function(b){if(!baitUnlocked(g,b))g.baits[b.id]=0;}); // forged locked stock stripped
