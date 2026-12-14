@@ -810,7 +810,7 @@ function drawMarket(){
        {size:13,primary:g.gold>=b.cost});
    });
    R.panel(c,668,224,568,352,'rgba(10,40,62,0.9)','rgba(255,217,138,0.5)');
-   R.txt(c,'RODS — equip one, it changes the fight',688,248,18,'#ffd98a','left',900);
+   R.txt(c,'RODS — pick one, it changes the fight',688,248,18,'#ffd98a','left',900);
    L.RODS.forEach(function(r,i){var y=260+i*44,owned=g.rods[r.id],eq=g.rod===r.id,locked=!L.rodUnlocked(g,r);
      R.rr(c,684,y,536,42,10);
      c.fillStyle=eq?'rgba(255,138,42,0.30)':owned?'rgba(30,80,50,0.55)':'rgba(18,58,86,0.8)';c.fill();
@@ -822,9 +822,9 @@ function drawMarket(){
      c.moveTo(748,y+7);c.lineTo(748,y+25);c.stroke();
      c.beginPath();c.arc(744,y+25,4,0,Math.PI*1.25);c.stroke();
      R.txt(c,r.name,760,y+13,17.5,locked?'#8fa5b5':'#fff','left',800);
-     R.txt(c,locked?'unlocks at '+r.unlock+'g earned':eq?r.short+' — in hand':rodDiff(r),
+     R.txt(c,locked?'unlocks at '+r.unlock+'g earned':eq?r.short:rodDiff(r),
        760,y+32,13.5,locked?'#7d8f9c':eq?'#ffd98a':'#9fe8bb','left',700);
-     if(eq)R.txt(c,'EQUIPPED ✓',1204,y+21,14,'#ffd98a','right',900);
+     if(eq)R.txt(c,'IN HAND ✓',1204,y+21,14,'#ffd98a','right',900);
      else if(owned)btn(1096,y+5,108,32,'EQUIP',function(){L.equipRod(g,r.id);A.sfx.click();L.advanceTutorial(g,5);toast(r.name+' in hand.');save();},{size:14});
      else if(locked)R.txt(c,'LOCKED',1204,y+21,13,'#7d8f9c','right',800);
      else btn(1084,y+5,120,32,'BUY '+r.cost+'g',function(){
