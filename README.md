@@ -1,4 +1,4 @@
-# Tide Ledger: let go of the surge or snap the line — 24 species, 10 baits, 9 Harbor Favors, 7 rods, 6 waters, every catch prices itself live
+# Tide Ledger: let go of the surge or snap the line — 24 species, 11 Harbor Favors, 10 baits, 7 rods, 6 waters, all 70 bait×rod pairings proven
 
 [![bounty](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
 [![rank](https://make.fun/badge/best-fishing-game-20261213-1200/xiaoxi68ui/makefun-tideledger/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
@@ -52,7 +52,7 @@ the fight screen, so a catch is a number you grow, not a dice roll you watch.
   Moonfruit + Tempest farms combo, Koi Whisper + Ember Midge stacks the
   perfect window. Strike on the **!** — a fast hook is a **perfect hook**.
 - **A day is worth deciding.** 8 casts a day for 7 days. From day 2, dawn
-  offers **3 Harbor Favors** — pick one and pay gold, downside included
+  offers **3 of 11 Harbor Favors** — pick one and pay gold, downside included
   (Chum Line bites 30% faster but feints more; Auction Bell pays +10% on
   sales and +25% on contracts; Early Bell adds a cast; Margin Ink makes
   stamps worth +1% more…), or decline free. The chosen favor folds into
