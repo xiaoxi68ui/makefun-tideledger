@@ -1,6 +1,4 @@
-# TIDE LEDGER — reel the tide, balance the book
-
-**24 species · 6 spots · 7 days · 10 baits · 7 rods · 12 gear upgrades — keep the tension in the sweet zone and every catch pays its arithmetic**
+# Tide Ledger: let go of the surge or snap the line — 24 species, 10 baits, 9 Harbor Favors, 7 rods, 6 waters, every catch prices itself live
 
 [![bounty](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
 [![rank](https://make.fun/badge/best-fishing-game-20261213-1200/xiaoxi68ui/makefun-tideledger/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
@@ -53,7 +51,12 @@ the fight screen, so a catch is a number you grow, not a dice roll you watch.
   strategy: Moon Pearl + Willow Flex tames the Leviathan's MOONFALL,
   Moonfruit + Tempest farms combo, Koi Whisper + Ember Midge stacks the
   perfect window. Strike on the **!** — a fast hook is a **perfect hook**.
-- **A day is worth deciding.** 8 casts a day for 7 days. Sell now, hold for
+- **A day is worth deciding.** 8 casts a day for 7 days. From day 2, dawn
+  offers **3 Harbor Favors** — pick one and pay gold, downside included
+  (Chum Line bites 30% faster but feints more; Auction Bell pays +10% on
+  sales and +25% on contracts; Early Bell adds a cast; Margin Ink makes
+  stamps worth +1% more…), or decline free. The chosen favor folds into
+  every number on screen. Sell now, hold for
   one of 3 daily contracts, or spend on 12 permanent gear upgrades (braided
   line raises the snap limit, the storm lantern reads surges earlier, the
   tide charm widens the sweet zone…). Earn **60,000g** — or take the
@@ -71,15 +74,20 @@ the fight screen, so a catch is a number you grow, not a dice roll you watch.
 ## Controls
 
 Mouse + keyboard. **SPACE** cast / hook / hold to reel (mouse hold works
-too), **1–6** spots, **1–9,0** baits, **↑↓** or mouse for target depth,
-**M** market, **L** logbook, **H** help.
+too), **1–6** spots, **1–9,0** baits, **7/8/9** pick a Harbor Favor
+(**0** declines), **↑↓** or mouse for target depth,
+**M** market, **L** logbook, **H** help. The fight screen gives one big
+instruction with its numbers — RELEASE IN 1.2s, peak ~94 if released,
+hold +18/s, snap in 2.4s — so every decision is calculable at a glance.
 A six-step tutorial teaches one mechanic at a time (spot, bait, hook,
 sweet zone, surge release, counter bait) — skippable in the coach bar,
 resettable in HELP. The market is a harbor stall under a stamped day
 ledger: every sale is written into the book as an entry (species, weight,
 price, contract bonus) and the entries sum to the day total, so what the
 day was worth is always readable at a glance. Rod rows show exactly what
-changes versus the rod in hand before you equip or buy, and the spot map
+changes versus the rod in hand before you equip or buy, the bait shelf
+stars today's 3 picks for the water ahead (counter temper, contract,
+favor synergy — with the reason printed), and the spot map
 carries a 0–120m depth ruler with the selected water lit as a band.
 
 ## How it is built
@@ -91,7 +99,7 @@ carries a 0–120m depth ruler with the selected water lit as a band.
 | `game/src/render.js` | Procedural canvas art: parametric fish (7 silhouettes), parallax water, boat and angler, bending rod |
 | `game/src/main.js` | Screens, input, animation, screenshot staging (`?shot=cover\|map\|reward\|settle`) |
 | `game/src/audio.js` | Procedural WebAudio score + SFX |
-| `tests/run.mjs` | Automated tests: every species bites and is landed by a bot, dumb policies snap/escape, every gear/bait/rod effect, all 70 bait × rod combos, 60 full 7-day playthroughs, corrupt/forged saves, mid-fight refresh resume, all-English and offline scans |
+| `tests/run.mjs` | Automated tests: every species bites and is landed by a bot, dumb policies snap/escape, every gear/bait/rod/favor effect, all 70 bait × rod combos, 60 full 7-day playthroughs plus favor-choosing bots, fight-advice arithmetic, corrupt/forged saves, mid-fight refresh resume, all-English and offline scans |
 | `main.ts` | make.fun entry program: copies `game/` + `screenshots/` to the output dir, writes `dossier.json` |
 | `vendor/makefun-game.ts` | Official kit library, unchanged |
 
