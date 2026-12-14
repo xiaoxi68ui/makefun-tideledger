@@ -88,6 +88,42 @@ var RODS=[
   short:'+18m reach, line limit +10, value +3%, surges +8%',desc:'Reaches the old dark: +18m depth, line limit +10, value +3%, surges +8%.'}
 ];
 function baitById(id){for(var i=0;i<BAITS.length;i++)if(BAITS[i].id===id)return BAITS[i];return null;}
+// Today's 3 bait picks for the water you are about to fish: counter the
+// tempers that live there, feed the open contract, match the favor.
+// Deterministic and calculable - the shop shows the reason, not a dice roll.
+function recommendedBaits(g){
+ var here=SPECIES.filter(function(sp){return sp.spot===g.spot;});
+ var scored=BAITS.filter(function(b){return baitUnlocked(g,b);}).map(function(b){
+  var score=0,reason='';
+  here.forEach(function(sp){
+   var w=1+sp.rarity*sp.rarity+sp.base/50;
+   if(b.calms&&b.calms===temperOf(sp).name){score+=4.5*w;
+     reason='calms '+b.calms;}
+   if(b.tag===sp.bait){score+=0.7*w;
+     if(!reason)reason='feeds '+sp.name;}});
+  (g.contracts||[]).filter(function(k){return !k.paid;}).slice(0,1).forEach(function(ct){
+   var sp=SPECIES[ct.species];if(!sp)return;
+   if(b.tag===sp.bait){score+=7;reason='contract: '+sp.name.split(' ').pop();}
+   if(b.calms&&b.calms===temperOf(sp).name)score+=1.5;});
+  var fv=activeFavor(g);
+  if(fv&&fv.id==='auction'&&b.id==='honey'){score+=2;reason='Auction Bell gilds it';}
+  if(fv&&fv.id==='chumline'&&b.id==='worm'){score+=2;reason='holds through feints';}
+  if(fv&&fv.id==='marginink'&&b.id==='minnow'){score+=2;reason='heavy fish, fat stamps';}
+  score+=((b.rareMult||1)-1)*8+((b.valueMult||1)-1)*20;
+  if((g.baits[b.id]||0)===0)score+=0.4; // empty slot worth refilling
+  return {id:b.id,reason:reason||b.short,score:Math.round(score*10)/10};
+ });
+ scored.sort(function(a,b){return b.score-a.score||a.id.localeCompare(b.id);});
+ var picks=scored.slice(0,3);
+ // an open contract always earns one of the three slots
+ var ct=(g.contracts||[]).filter(function(k){return !k.paid;})[0];
+ if(ct&&SPECIES[ct.species]){
+  var cb=scored.filter(function(x){return baitById(x.id).tag===SPECIES[ct.species].bait;})
+   .sort(function(a,b){return baitById(a.id).cost-baitById(b.id).cost;})[0];
+  if(cb&&!picks.some(function(x){return x.id===cb.id;})){
+   cb.reason='contract: '+SPECIES[ct.species].name.split(' ').pop();picks[2]=cb;}}
+ return picks;
+}
 function rodById(id){for(var i=0;i<RODS.length;i++)if(RODS[i].id===id)return RODS[i];return RODS[0];}
 // Unlock basis: the sealed 7-day ledger (earned) plus, in free fishing,
 // what free fishing itself has earned. Free play keeps opening baits /
@@ -109,6 +145,50 @@ var GEAR=[
  {id:'tea',name:'Harbor Tea',cost:420,desc:'Combo builds 50% faster.'},
  {id:'map',name:'Chart of Teeth',cost:1020,desc:'Rare fish bite twice as often.'}
 ];
+// Harbor Favors: from day 2 the harbor offers 3 favors each dawn; pick
+// one (pay gold, live with its downside) or decline free. One per day,
+// effects fold into castMods / prices / sales / tide so every number the
+// player sees already includes the favor they chose.
+var FAVORS=[
+ {id:'chumline',name:'Chum Line',cost:100,biteSpeed:1.30,feintMult:1.25,
+  short:'bites 30% faster, feints +25%',desc:'Chum in the water: bites 30% faster, but feints +25%.'},
+ {id:'tideglass',name:'Tideglass',cost:150,tidePrice:0.05,surgeMult:1.08,
+  short:'tide prices +0.05, surges +8%',desc:'Read the glass: every tide pays +0.05 more, surges hit 8% harder.'},
+ {id:'guild',name:'Guild Discount',cost:120,baitPriceMult:0.75,
+  short:'bait prices -25% today',desc:'The bait guild owes you: all bait 25% cheaper today.'},
+ {id:'auction',name:'Auction Bell',cost:170,saleMult:1.10,contractMult:1.25,
+  short:'sales +10%, contract bonus +25%',desc:'Ring the bell: sale prices +10%, contract bonuses +25%.'},
+ {id:'tarline',name:'Tarred Line',cost:130,lineBonus:10,hookMult:1.15,
+  short:'line limit +10, hook drains +15%',desc:'Tar stiffens the line: snap limit +10, hook-hold drains 15% faster.'},
+ {id:'sweetwater',name:'Sweet Water',cost:110,sweetWiden:4,comboRate:0.90,
+  short:'sweet zone +4 each side, combo -10%',desc:'Calm sweet water: sweet zone widens 4 each side, combo builds 10% slower.'},
+ {id:'deepcharm',name:'Deep Charm',cost:180,rareMult:1.5,depthPull:4,
+  short:'Epic+ x1.5/tier, fish 4m deeper',desc:'A charm for the dark: Epic+ bite weight x1.5 per tier, fish run 4m deeper.'},
+ {id:'earlybell',name:'Early Bell',cost:200,extraCast:1,biteSpeed:0.90,
+  short:'+1 cast today, bites 10% slower',desc:'Up before the bell: one extra cast today, bites 10% slower.'},
+ {id:'marginink',name:'Margin Ink',cost:170,marginBonus:0.01,perfectWin:0.85,
+  short:'margin notes +1% each, perfect window -15%',desc:'Ink for the margins: margin notes worth +1% more each, perfect window -15%.'}
+];
+function favorById(id){for(var i=0;i<FAVORS.length;i++)if(FAVORS[i].id===id)return FAVORS[i];return null;}
+function activeFavor(g){ // only today's chosen favor counts, ever
+ if(!g||!g.favor||g.favorDay!==g.day)return null;return favorById(g.favor);}
+function favorCost(g,f){return f.cost+(g.day-1)*30;} // later days, richer harbor
+function rollFavorOffers(g){
+ g.favor=null;g.favorDay=g.day;g.favorOffers=[];
+ if(g.day<2&&!g.freePlay)return g.favorOffers; // day 1 teaches the basics first
+ var pool=FAVORS.slice();
+ var fr=mulberry((g.seed^Math.imul(g.day,2654435761))>>>0); // own stream: offers never perturb market/fish rng
+ while(g.favorOffers.length<3&&pool.length){
+  var i=Math.floor(fr()*pool.length);g.favorOffers.push(pool.splice(i,1)[0].id);}
+ return g.favorOffers;}
+function chooseFavor(g,id){
+ if(!g||g.favor||!Array.isArray(g.favorOffers)||g.favorOffers.indexOf(id)<0)return false;
+ var f=favorById(id);if(!f)return false;
+ var cost=favorCost(g,f);if(g.gold<cost)return false;
+ g.gold-=cost;g.favor=id;g.favorDay=g.day;g.favorOffers=[];return true;}
+function declineFavor(g){
+ if(!g||g.favor||!g.favorOffers||!g.favorOffers.length)return false;
+ g.favor='none';g.favorDay=g.day;g.favorOffers=[];return true;}
 var GOAL_GOLD=60000, DAYS=7, CASTS_PER_DAY=8;
 // Temper: each body shape surges differently, telegraphed before it pulls.
 // Reading the temper (not mashing) is how you earn Margin notes.
@@ -131,7 +211,8 @@ function newGame(seed){
   baits:{worm:6,shrimp:2,glow:2,fruit:1,meat:1,midge:0,honey:0,minnow:0,leech:0,moon:0},
   rods:{harbor:true},rod:'harbor',gear:{},hold:[],log:{},records:{},
   contracts:[],market:{},caught:0,snapped:0,escaped:0,bestCombo:0,won:false,ended:false,
-  phase:'spot',fight:null,lastCatch:null,dayEarned:0,daySales:[],freePlay:false,freeEarned:0,tutorial:0};
+  phase:'spot',fight:null,lastCatch:null,dayEarned:0,daySales:[],freePlay:false,freeEarned:0,tutorial:0,
+  favor:null,favorDay:0,favorOffers:[]};
 }
 // Progressive teaching: one mechanic at a time, in play order.
 // 0 pick a spot -> 1 bait+depth -> 2 strike on ! -> 3 sweet zone ->
@@ -142,32 +223,35 @@ function advanceTutorial(g,step){ // only the current step can advance
  return false;}
 function rng(g){ // stateful deterministic rng stored in save
  var a=g.rngState|0;a=a+0x6D2B79F5|0;g.rngState=a;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}
-function tideAt(g){return TIDES[(Math.floor(g.cast/2)+(g.day-1))%4];}
-function castsToday(g){return CASTS_PER_DAY+(g.gear.boat?2:0);}
-function lineLimit(g,rodId){return 100+(g.gear.line2?15:0)+(g.gear.line3?15:0)+(rodById(rodId||g.rod).lineBonus||0);}
-function sweetZone(g,rodId){var r=rodById(rodId||g.rod);
- var lo=45+(r.sweetLo||0)-(g.gear.charm?5:0),hi=80+(r.sweetHi||0)+(g.gear.charm?5:0);
+function tideAt(g){var t=TIDES[(Math.floor(g.cast/2)+(g.day-1))%4],fv=activeFavor(g);
+ if(fv&&fv.tidePrice){var c={};for(var k in t)c[k]=t[k];
+  c.price=r2(Math.min(1.35,t.price+fv.tidePrice));return c;}
+ return t;}
+function castsToday(g){var fv=activeFavor(g);return CASTS_PER_DAY+(g.gear.boat?2:0)+(fv&&fv.extraCast?fv.extraCast:0);}
+function lineLimit(g,rodId){var fv=activeFavor(g);return 100+(g.gear.line2?15:0)+(g.gear.line3?15:0)+(rodById(rodId||g.rod).lineBonus||0)+(fv&&fv.lineBonus?fv.lineBonus:0);}
+function sweetZone(g,rodId){var r=rodById(rodId||g.rod),fv=activeFavor(g),fw=fv&&fv.sweetWiden?fv.sweetWiden:0;
+ var lo=45+(r.sweetLo||0)-(g.gear.charm?5:0)-fw,hi=80+(r.sweetHi||0)+(g.gear.charm?5:0)+fw;
  return [clamp(lo,10,70),clamp(hi,lo+10,120)];}
 function reelPower(g,rodId){return (1+(g.gear.reel2?0.25:0)+(g.gear.reel3?0.30:0))*(rodById(rodId||g.rod).reelMult||1);}
 // Combined bait x rod modifiers for one cast/fight. This is where the
 // strategy lives: e.g. Ember Midge calms INK-JET, Willow softens every
 // surge, Moonbone makes clean surge rides pay +4% a stamp.
 function castMods(g,baitId,rodId){
- var b=baitById(baitId)||{},r=rodById(rodId||g.rod);
- return {bait:b.id||null,rod:r.id,
-  biteSpeed:(b.biteSpeed||1)*(r.biteSpeed||1),
-  depthPull:b.depthPull||0,
-  rareMult:(b.rareMult||1)*(r.rareMult||1),
+ var b=baitById(baitId)||{},r=rodById(rodId||g.rod),fv=activeFavor(g)||{};
+ return {bait:b.id||null,rod:r.id,favor:fv.id||null,
+  biteSpeed:(b.biteSpeed||1)*(r.biteSpeed||1)*(fv.biteSpeed||1),
+  depthPull:(b.depthPull||0)+(fv.depthPull||0),
+  rareMult:(b.rareMult||1)*(r.rareMult||1)*(fv.rareMult||1),
   weightMult:b.weightMult||1,
-  surgeMult:(b.surgeMult||1)*(r.surgeMult||1),
+  surgeMult:(b.surgeMult||1)*(r.surgeMult||1)*(fv.surgeMult||1),
   valueMult:(b.valueMult||1)*(r.valueMult||1),
-  feintMult:b.feintMult||1,
-  perfectWin:(b.perfectWin||1)*(r.perfectWin||1)*(g.gear.net?1.6:1),
+  feintMult:(b.feintMult||1)*(fv.feintMult||1),
+  perfectWin:(b.perfectWin||1)*(r.perfectWin||1)*(g.gear.net?1.6:1)*(fv.perfectWin||1),
   perfectVal:r.perfectVal||1.25,
-  hookMult:(b.hookMult||1)*(r.hookMult||1)*(g.gear.gloves?0.6:1),
-  comboRate:(b.comboRate||1)*(r.comboRate||1)*(g.gear.tea?1.5:1),
+  hookMult:(b.hookMult||1)*(r.hookMult||1)*(g.gear.gloves?0.6:1)*(fv.hookMult||1),
+  comboRate:(b.comboRate||1)*(r.comboRate||1)*(g.gear.tea?1.5:1)*(fv.comboRate||1),
   staminaMult:(b.staminaMult||1)*(r.staminaMult||1),
-  marginStep:r.marginStep||MARGIN_STEP,
+  marginStep:(r.marginStep||MARGIN_STEP)+(fv.marginBonus||0),
   calms:b.calms||null,maxDepth:r.maxDepth||0};
 }
 function perfectWindow(g,baitId){return 0.9*castMods(g,baitId).perfectWin;}
@@ -182,7 +266,7 @@ function rollContracts(g){
   g.contracts.push({species:s.id,need:1+Math.floor(rng(g)*2),have:0,bonus:Math.round(s.base*(s.wLo+s.wHi)/2*1.6)});}
  return g.contracts;
 }
-function startDay(g){g.cast=0;g.dayEarned=0;g.daySales=[];rollMarket(g);rollContracts(g);g.phase='spot';
+function startDay(g){g.cast=0;g.dayEarned=0;g.daySales=[];rollMarket(g);rollContracts(g);rollFavorOffers(g);g.phase='spot';
  // harbor kindness: never softlock a broke, baitless angler
  var totalBaits=BAITS.reduce(function(a,b){return a+(g.baits[b.id]||0);},0);
  if(totalBaits===0&&g.gold<BAITS[0].cost&&!g.hold.length)g.baits.worm+=3;
@@ -224,11 +308,12 @@ function valueOf(g,fish,combo,perfect,margin){
  var comboMult=1+Math.min(combo,40)*0.02, perfectMult=perfect?mods.perfectVal:1;
  var marginMult=1+clamp(Math.floor(margin)||0,0,MARGIN_MAX)*mods.marginStep;
  var market=g.market[fish.species]||1, ledger=g.gear.ledger?1.15:1;
+ var fv=activeFavor(g), saleMult=fv&&fv.saleMult?fv.saleMult:1;
  var total=Math.round(s.base*fish.weight*tide.price*comboMult*perfectMult*marginMult*mods.valueMult);
  return {base:s.base,weight:fish.weight,tide:tide.price,comboMult:r2(comboMult),
   perfectMult:perfectMult,marginMult:r2(marginMult),marginStep:mods.marginStep,
   valueMult:r2(mods.valueMult),total:total,
-  sell:Math.round(total*market*ledger),market:market};
+  sell:Math.round(total*market*ledger*saleMult),market:market};
 }
 // A cast that cannot possibly bite must never burn the bait.
 function castBlocker(g,baitId,depth){
@@ -238,7 +323,7 @@ function castBlocker(g,baitId,depth){
  if(!g.baits[baitId])return 'No '+b.name+' bait left — buy more at the market (M).';
  if(baitId==='moon'&&g.spot!==5)return 'The Moon Pearl only answers in the Lantern Abyss. Bait kept.';
  if(depth!=null){ // a cast that cannot possibly bite must never burn the bait
-  var eff=depth+(b.depthPull||0),tide=tideAt(g),any=false;
+  var eff=depth+castMods(g,baitId).depthPull,tide=tideAt(g),any=false;
   for(var i=0;i<SPECIES.length;i++){var sp=SPECIES[i];if(sp.spot!==g.spot)continue;
    if(b.tag==='moon'&&sp.rarity<5)continue;
    if(sp.rarity===6&&b.tag!=='moon')continue;
@@ -266,6 +351,25 @@ function surgePower(g,f){ // single source: telegraph == applied surge
  if(mods.calms===tp.name)pow*=0.75; // the right bait calms this temper
  return pow;
 }
+// One decision readout for the fight screen: what HOLD does per second,
+// how long until the sweet top / the snap, and where a released surge
+// peaks. The UI shows exactly one instruction derived from this.
+function fightAdvice(g,f){
+ var lim=lineLimit(g,f.fish.rod),sw=sweetZone(g,f.fish.rod),tg=telegraph(g,f);
+ var s=SPECIES[f.fish.species];
+ var holdRate=r2(34*reelPower(g,f.fish.rod)-10-s.str*2.2); // tension/s while holding, no surge
+ var releasePeak=Math.round(clamp(f.tension+tg.pow*0.64,0,lim));
+ var action;
+ if(f.surgeT>0)action='RELEASE';
+ else if(tg.in<=1.6)action='RELEASE_SOON';
+ else if(f.tension<18)action='HOLD_SLACK';
+ else if(f.tension>sw[1])action='EASE_OFF';
+ else action='HOLD';
+ return {action:action,holdRate:holdRate,releasePeak:releasePeak,
+  sweetTopIn:holdRate>0&&f.tension<sw[1]?r2((sw[1]-f.tension)/holdRate):0,
+  snapIn:holdRate>0?r2(Math.max(0,(lim-f.tension)/holdRate)):0,
+  surgeIn:tg.in,surgePow:tg.pow,temper:tg.temper,calmed:tg.calmed,
+  sweet:sw,limit:lim,inSweet:f.tension>=sw[0]&&f.tension<=sw[1]};}
 function telegraph(g,f){ // next surge, shown to player (lantern = earlier warning)
  var s=SPECIES[f.fish.species],tp=temperOf(s);
  return {in:Math.max(0,r2(f.surgeIn)),pow:Math.round(surgePower(g,f)),
@@ -337,14 +441,17 @@ function endCast(g){ // after caught/escaped/snapped resolution
  else g.phase='spot';
  return g.phase;
 }
+function sellPriceOf(g,e){var fv=activeFavor(g);
+ return Math.round(e.value*(g.market[e.species]||1)*(g.gear.ledger?1.15:1)*(fv&&fv.saleMult?fv.saleMult:1));}
 function sellEntry(g,idx){
  if(!Number.isInteger(idx)||idx<0||idx>=g.hold.length)return null;
  var e=g.hold.splice(idx,1)[0];
- var price=Math.round(e.value*(g.market[e.species]||1)*(g.gear.ledger?1.15:1));
- var bonus=0;
+ var price=sellPriceOf(g,e);
+ var bonus=0,fv=activeFavor(g);
  for(var i=0;i<g.contracts.length;i++){var c=g.contracts[i];
    if(c.species===e.species&&c.have<c.need){c.have++;
-     if(c.have>=c.need&&!c.paid){c.paid=true;bonus=c.bonus;}
+     if(c.have>=c.need&&!c.paid){c.paid=true;
+       bonus=Math.round(c.bonus*(fv&&fv.contractMult?fv.contractMult:1));}
      break;}}
  var total=price+bonus;
  g.gold+=total;
@@ -366,8 +473,10 @@ function dayLedger(g){
  return {entries:entries,sum:sum,total:total,remainder:Math.max(0,total-sum)};
 }
 function sellAll(g){var t=0;while(g.hold.length)t+=sellEntry(g,0);return t;}
-function buyBait(g,id){var b=baitById(id);
- if(!b||!baitUnlocked(g,b)||g.gold<b.cost)return false;g.gold-=b.cost;g.baits[id]=(g.baits[id]||0)+1;return true;}
+function baitPrice(g,id){var b=baitById(id);if(!b)return 0;var fv=activeFavor(g);
+ return Math.max(1,Math.round(b.cost*(fv&&fv.baitPriceMult?fv.baitPriceMult:1)));}
+function buyBait(g,id){var b=baitById(id),price=baitPrice(g,id);
+ if(!b||!baitUnlocked(g,b)||g.gold<price)return false;g.gold-=price;g.baits[id]=(g.baits[id]||0)+1;return true;}
 function buyRod(g,id){var r=rodById(id);
  if(g.fight&&g.fight.state==='fight')return false; // no rod swaps mid-fight
  if(!r||r.id!==id||g.rods[id]||!rodUnlocked(g,r)||g.gold<r.cost)return false;
@@ -401,6 +510,16 @@ function sanitize(raw){
   g.spot=clamp(Math.floor(raw.spot)||0,0,SPOTS.length-1);
   g.freePlay=!!raw.freePlay;g.freeEarned=g.freePlay?clamp(Math.floor(raw.freeEarned)||0,0,9999999):0;
   g.tutorial=clamp(Math.floor(raw.tutorial)||0,0,TUTORIAL_STEPS.length);
+  // favor: valid id for today only; offers distinct, max 3, none if chosen
+  g.favorDay=clamp(Math.floor(raw.favorDay)||0,0,DAYS);
+  g.favor=(raw.favor==='none'||favorById(raw.favor))&&g.favorDay===g.day?raw.favor:null;
+  g.favorOffers=[];
+  if(!g.favor&&Array.isArray(raw.favorOffers)){
+    raw.favorOffers.forEach(function(id){
+      if(favorById(id)&&g.favorOffers.indexOf(id)<0&&g.favorOffers.length<3)
+        g.favorOffers.push(id);});
+    if(g.day<2&&!g.freePlay)g.favorOffers=[]; // day 1 never offers
+  }
   if(raw.baits)BAITS.forEach(function(b){g.baits[b.id]=clamp(Math.floor(raw.baits[b.id])||0,0,999);});
   BAITS.forEach(function(b){if(!baitUnlocked(g,b))g.baits[b.id]=0;}); // forged locked stock stripped
   if(raw.rods)RODS.forEach(function(r){if(raw.rods[r.id]&&rodUnlocked(g,r))g.rods[r.id]=true;});
@@ -476,7 +595,10 @@ var api={mulberry:mulberry,clamp:clamp,TIDES:TIDES,SPOTS:SPOTS,SPECIES:SPECIES,R
  rollContracts:rollContracts,startDay:startDay,pickFish:pickFish,makeCatch:makeCatch,
  valueOf:valueOf,startFight:startFight,telegraph:telegraph,stepFight:stepFight,
  landCatch:landCatch,endCast:endCast,sellEntry:sellEntry,sellAll:sellAll,dayLedger:dayLedger,buyBait:buyBait,
- buyGear:buyGear,nextDay:nextDay,grade:grade,sanitize:sanitize};
+ buyGear:buyGear,nextDay:nextDay,grade:grade,sanitize:sanitize,
+ FAVORS:FAVORS,favorById:favorById,activeFavor:activeFavor,favorCost:favorCost,
+ rollFavorOffers:rollFavorOffers,chooseFavor:chooseFavor,declineFavor:declineFavor,
+ baitPrice:baitPrice,sellPriceOf:sellPriceOf,fightAdvice:fightAdvice,recommendedBaits:recommendedBaits};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.TideLogic=api;
 })(typeof window!=='undefined'?window:globalThis);

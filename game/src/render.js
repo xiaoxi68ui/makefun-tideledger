@@ -94,13 +94,13 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
    tailG.addColorStop(1,hsl(258,80,opts.shadow?12:52,0.82));
    c.fillStyle=tailG;c.beginPath();
    c.moveTo(-len*0.40,wag*0.4);
-   c.quadraticCurveTo(-len*0.60,-h*0.55+wag,-len*0.74,-h*1.05+wag);
+   c.quadraticCurveTo(-len*0.56,-h*0.48+wag,-len*0.67,-h*0.82+wag);
    c.quadraticCurveTo(-len*0.56,-h*0.28+wag*0.7,-len*0.58,wag*0.55);
-   c.quadraticCurveTo(-len*0.56,h*0.28+wag*0.7,-len*0.74,h*1.05+wag);
-   c.quadraticCurveTo(-len*0.60,h*0.55+wag,-len*0.40,wag*0.4);c.closePath();c.fill();
+   c.quadraticCurveTo(-len*0.56,h*0.28+wag*0.7,-len*0.67,h*0.82+wag);
+   c.quadraticCurveTo(-len*0.56,h*0.48+wag,-len*0.40,wag*0.4);c.closePath();c.fill();
    c.strokeStyle=hsl(48,100,80,opts.shadow?0.15:0.55);c.lineWidth=Math.max(1.4,len*0.006);
    for(var tr2=-2;tr2<=2;tr2++){c.beginPath();c.moveTo(-len*0.42,wag*0.45);
-     c.quadraticCurveTo(-len*0.58,tr2*h*0.30+wag,-len*0.70,tr2*h*0.46+wag);c.stroke();}
+     c.quadraticCurveTo(-len*0.55,tr2*h*0.26+wag,-len*0.64,tr2*h*0.38+wag);c.stroke();}
  }else if(sp.shape!=='eel'){
    // forked caudal fin with rays
    c.beginPath();c.moveTo(-len*0.33,wag*0.4);
@@ -112,17 +112,18 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
    for(var ry=-2;ry<=2;ry++){c.beginPath();c.moveTo(-len*0.36,wag*0.45);
      c.lineTo(-len*0.58,ry*h*0.24+wag);c.stroke();}
    // dorsal fin (marlin gets a sail)
-   if(sp.id===13){var sailG=c.createLinearGradient(0,-h*1.15,0,-h*0.3);
-     sailG.addColorStop(0,hsl(258,76,opts.shadow?18:58,0.96));
-     sailG.addColorStop(1,hsl(222,80,opts.shadow?14:40,0.96));
+   if(sp.id===13){var sailG=c.createLinearGradient(0,-h*0.78,0,-h*0.3);
+     sailG.addColorStop(0,hsl(208,72,opts.shadow?16:42,0.45));
+     sailG.addColorStop(1,hsl(202,78,opts.shadow?13:34,0.62));
      c.fillStyle=sailG;c.beginPath();
      c.moveTo(len*0.32,-h*0.32);
-     c.quadraticCurveTo(len*0.10,-h*1.12,-len*0.34,-h*0.26);
-     c.quadraticCurveTo(-len*0.04,-h*0.46,len*0.32,-h*0.32);c.closePath();c.fill();
-     c.strokeStyle=hsl(272,88,84,0.6);c.lineWidth=1.3;
+     c.quadraticCurveTo(len*0.16,-h*0.55,-len*0.02,-h*0.51);
+     c.quadraticCurveTo(-len*0.18,-h*0.45,-len*0.34,-h*0.26);
+     c.quadraticCurveTo(-len*0.04,-h*0.42,len*0.32,-h*0.32);c.closePath();c.fill();
+     c.strokeStyle=hsl(210,88,84,0.55);c.lineWidth=1.2;
      for(var sr=0;sr<7;sr++){c.beginPath();c.moveTo(len*0.28-sr*len*0.085,-h*0.36);
-       c.quadraticCurveTo(len*0.12-sr*len*0.07,-h*(0.98-sr*0.09),-len*0.04-sr*len*0.04,-h*0.40);c.stroke();}
-   }else{finShape(c,len*0.12,-h*0.40,-len*0.34,-h*0.34,wag*0.2);c.fill();}
+       c.quadraticCurveTo(len*0.14-sr*len*0.07,-h*(0.60-sr*0.045),-len*0.02-sr*len*0.04,-h*0.38);c.stroke();}
+   }else{finShape(c,len*0.12,-h*0.40,-len*0.30,-h*0.24,wag*0.2);c.fill();}
    finShape(c,-len*0.16,h*0.30,-len*0.20,h*0.30,-wag*0.2);c.fill(); // anal fin
  }
  // body with hue-shifted ramp: warm-lit back, saturated flank, pale belly
@@ -226,11 +227,11 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
  // pectoral fin over the flank, animated
  if(sp.shape!=='eel'&&sp.shape!=='leviathan'&&sp.shape!=='flat'){
    var flap=Math.sin(t*8+(opts.phase||0))*h*0.10;
-   c.fillStyle=hsl(sp.hue+52,88,opts.shadow?20:62,0.88);
-   finShape(c,len*0.14,h*0.10,-len*0.24,h*0.36+flap,flap*0.4);c.fill();
+   c.fillStyle=hsl(sp.hue+12,80,opts.shadow?18:46,0.58);
+   finShape(c,len*0.14,h*0.10,-len*0.19,h*0.27+flap,flap*0.4);c.fill();
    c.strokeStyle=hsl(sp.hue+70,90,84,0.55);c.lineWidth=1.1;
    for(var fr=0;fr<3;fr++){c.beginPath();c.moveTo(len*0.13,h*0.12);
-     c.lineTo(-len*0.07+fr*len*0.015,h*(0.30+fr*0.05)+flap);c.stroke();}
+     c.lineTo(-len*0.04+fr*len*0.012,h*(0.24+fr*0.04)+flap);c.stroke();}
  }
  if(sp.shape==='pike'){ // bill / snout
    var bill=sp.id===13?len*0.34:len*0.20;
@@ -258,7 +259,7 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
    c.fillStyle=maneG;c.beginPath();
    c.moveTo(len*0.40,-h*0.20);
    for(var ci=0;ci<7;ci++){var cx=len*0.40-ci*len*0.080;
-     c.quadraticCurveTo(cx-len*0.028,-h*(0.72-ci*0.045),cx-len*0.080,-h*(0.44-ci*0.028));}
+     c.quadraticCurveTo(cx-len*0.028,-h*(0.58-ci*0.035),cx-len*0.080,-h*(0.40-ci*0.024));}
    c.quadraticCurveTo(-len*0.18,-h*0.08,len*0.40,-h*0.20);c.closePath();c.fill();
    // spine rays inside the membrane
    c.strokeStyle=hsl(258,90,78,opts.shadow?0.15:0.5);c.lineWidth=Math.max(1.2,len*0.005);
@@ -371,6 +372,21 @@ function drawFish(c,sp,x,y,len,dir,t,opts){
     c.quadraticCurveTo(0,-h*0.20,-len*0.40,-h*0.02);c.stroke();
     c.strokeStyle=hsl(255,95,86,0.95);c.lineWidth=Math.max(1.6,len*0.016);
     c.beginPath();c.arc(len*0.05,h*0.14,h*0.17,0.8,5.4);c.stroke();}
+  else if(id===13){ // silver marlin: bright vertical bars + sickle fin
+    c.fillStyle='rgba(235,248,255,0.30)';
+    for(var i13=0;i13<6;i13++){c.save();c.translate(len*0.26-i13*len*0.115,0);c.rotate(0.22);
+      rr(c,-len*0.010,-h*0.40,len*0.020,h*0.80,len*0.010);c.fill();c.restore();}
+    c.fillStyle=hsl(258,76,52,0.92);c.beginPath();
+    c.moveTo(len*0.16,h*0.14);c.quadraticCurveTo(-len*0.02,h*0.52,-len*0.20,h*0.62);
+    c.quadraticCurveTo(-len*0.08,h*0.42,len*0.04,h*0.26);c.closePath();c.fill();}
+  else if(id===16){ // abyss angler: needle teeth + belly light row
+    c.fillStyle='rgba(245,250,255,0.95)';
+    for(var t16=0;t16<5;t16++){var tx16=len*0.44-t16*len*0.035;
+      c.beginPath();c.moveTo(tx16,-h*0.02);c.lineTo(tx16-len*0.010,h*0.16);
+      c.lineTo(tx16-len*0.020,-h*0.02);c.closePath();c.fill();}
+    c.fillStyle='rgba(255,240,190,0.9)';
+    for(var i16=0;i16<5;i16++){c.beginPath();
+      c.arc(len*0.24-i16*len*0.13,h*0.30,len*0.018,0,7);c.fill();}}
   else if(id===14){ // coral queen: coral crown
     c.strokeStyle=hsl(320,85,66,0.98);c.lineCap='round';
     for(var i14=-2;i14<=2;i14++){c.lineWidth=Math.max(1.6,len*0.016);
