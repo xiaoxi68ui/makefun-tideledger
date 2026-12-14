@@ -1,4 +1,4 @@
-# Tide Ledger: let go of the surge or snap the line — 24 species, 11 Harbor Favors, 10 baits, 7 rods, 6 waters, all 70 bait×rod pairings proven
+# Tide Ledger — 24 species · 6 waters · 10 baits · 7 rods · 11 Harbor Favors · every catch priced by the market
 
 [![bounty](https://make.fun/badge/best-fishing-game-20261213-1200.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
 [![rank](https://make.fun/badge/best-fishing-game-20261213-1200/xiaoxi68ui/makefun-tideledger/rank.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
@@ -8,6 +8,11 @@ Entry for the make.fun bounty **"Make the best fishing game"**:
 <https://make.fun/bounty/best-fishing-game-20261213-1200>
 
 ## The idea
+
+Systems: **market pricing** (tide × daily market board), **harbor favors**
+(dawn pick-1-of-3 with a downside), **atlas** (24-species logbook with
+records), **waters** (6 depth-banded spots), streaks for consecutive
+landings. Let go of the surge — or snap the line.
 
 You keep the harbor's tide ledger: every fish you land is a line in the
 book, and the book shows its math while the fish is still fighting.
@@ -97,7 +102,7 @@ carries a 0–120m depth ruler with the selected water lit as a band.
 | `game/index.html` | Page shell |
 | `game/src/logic.js` | Rules core: 24 species, 6 spots, tides, value arithmetic, fight simulation, economy, contracts, save sanitising (shared by browser + tests) |
 | `game/src/render.js` | Procedural canvas art: parametric fish (7 silhouettes), parallax water, boat and angler, bending rod |
-| `game/src/main.js` | Screens, input, animation, screenshot staging (`?shot=cover\|map\|reward\|settle`) |
+| `game/src/main.js` | Screens, input, animation, screenshot staging (`?shot=cover\|favor\|atlas\|settle`) |
 | `game/src/audio.js` | Procedural WebAudio score + SFX |
 | `tests/run.mjs` | Automated tests: every species bites and is landed by a bot, dumb policies snap/escape, every gear/bait/rod/favor effect, all 70 bait × rod combos, 60 full 7-day playthroughs plus favor-choosing bots, fight-advice arithmetic, corrupt/forged saves, mid-fight refresh resume, all-English and offline scans |
 | `main.ts` | make.fun entry program: copies `game/` + `screenshots/` to the output dir, writes `dossier.json` |
