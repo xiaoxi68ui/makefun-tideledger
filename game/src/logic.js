@@ -1,3 +1,4 @@
+// TIDE LEDGER — market pricing · harbor favors · atlas · waters
 // TIDE LEDGER — rules core (shared by browser + tests). No DOM here.
 // Every number the player sees is computed here so the fight is arithmetic:
 //   tension' = reelPull + surge - slackDecay ; sweet zone builds combo
@@ -215,7 +216,7 @@ function newGame(seed){
  return {v:3,seed:seed>>>0,rngState:seed>>>0,day:1,cast:0,gold:120,earned:0,spot:0,
   baits:{worm:6,shrimp:2,glow:2,fruit:1,meat:1,midge:0,honey:0,minnow:0,leech:0,moon:0},
   rods:{harbor:true},rod:'harbor',gear:{},hold:[],log:{},records:{},
-  contracts:[],market:{},caught:0,snapped:0,escaped:0,bestCombo:0,won:false,ended:false,
+  contracts:[],market:{},caught:0,snapped:0,escaped:0,bestCombo:0,streak:0,bestStreak:0,won:false,ended:false,
   phase:'spot',fight:null,lastCatch:null,dayEarned:0,daySales:[],freePlay:false,freeEarned:0,tutorial:0,
   favor:null,favorDay:0,favorOffers:[],favorPassed:[]};
 }
@@ -385,8 +386,8 @@ function stepFight(g,dt,reeling){
  var f=g.fight;if(!f||f.state!=='fight'||!Number.isFinite(dt)||dt<=0)return[];
  dt=Math.min(dt,0.25); reeling=!!reeling;
  // a fight resumed in a terminal state resolves before anything can regen
- if(f.tension>=lineLimit(g,f.fish.rod)){f.state='snapped';g.snapped++;return['snapped'];}
- if(f.hook<=0){f.state='escaped';g.escaped++;return['escaped'];}
+ if(f.tension>=lineLimit(g,f.fish.rod)){f.state='snapped';g.snapped++;g.streak=0;return['snapped'];}
+ if(f.hook<=0){f.state='escaped';g.escaped++;g.streak=0;return['escaped'];}
  if(f.depth<=0.4||f.stamina<=0){f.state='caught';return['caught'];}
  var ev=[],s=SPECIES[f.fish.species],lim=lineLimit(g,f.fish.rod),sw=sweetZone(g,f.fish.rod);
  f.t+=dt;
@@ -424,8 +425,8 @@ function stepFight(g,dt,reeling){
  if(f.tension>=sw[0]&&f.tension<=sw[1]&&reeling){f.sweetTime+=dt;
    var nc=Math.floor(f.sweetTime*(f.mods?f.mods.comboRate:(g.gear.tea?1.5:1)));
    if(nc>f.combo){f.combo=nc;ev.push('combo');}}
- if(f.tension>=lim){f.state='snapped';g.snapped++;ev.push('snapped');}
- else if(f.hook<=0){f.state='escaped';g.escaped++;ev.push('escaped');}
+ if(f.tension>=lim){f.state='snapped';g.snapped++;g.streak=0;ev.push('snapped');}
+ else if(f.hook<=0){f.state='escaped';g.escaped++;g.streak=0;ev.push('escaped');}
  else if(f.depth<=0.4||f.stamina<=0){f.state='caught';ev.push('caught');}
  return ev;
 }
@@ -433,7 +434,7 @@ function landCatch(g){
  var f=g.fight;if(!f||f.state!=='caught')return null;
  var v=valueOf(g,f.fish,f.combo,f.perfect,f.margin);
  var entry={species:f.fish.species,weight:f.fish.weight,value:v.total,combo:f.combo,perfect:f.perfect,margin:f.margin,day:g.day,bait:f.fish.bait||null,rod:f.fish.rod||g.rod};
- g.hold.push(entry);g.caught++;g.bestCombo=Math.max(g.bestCombo,f.combo);
+ g.hold.push(entry);g.caught++;g.streak=(g.streak||0)+1;g.bestStreak=Math.max(g.bestStreak||0,g.streak);g.bestCombo=Math.max(g.bestCombo,f.combo);
  var id=f.fish.species;g.log[id]=(g.log[id]||0)+1;
  if(!g.records[id]||f.fish.weight>g.records[id])g.records[id]=f.fish.weight;
  g.lastCatch=entry;g.fight=null;g.phase='caught';
@@ -546,6 +547,7 @@ function sanitize(raw){
   if(raw.records&&typeof raw.records==='object')Object.keys(raw.records).forEach(function(k){if(isSpecies(+k)&&String(+k)===k&&Number.isFinite(raw.records[k]))g.records[k]=clamp(raw.records[k],0,SPECIES[+k].wHi*1.16);});
   g.caught=clamp(Math.floor(raw.caught)||0,0,99999);g.snapped=clamp(Math.floor(raw.snapped)||0,0,9999);
   g.escaped=clamp(Math.floor(raw.escaped)||0,0,9999);g.bestCombo=clamp(Math.floor(raw.bestCombo)||0,0,999);
+  g.streak=clamp(Math.floor(raw.streak)||0,0,999);g.bestStreak=Math.max(g.streak,clamp(Math.floor(raw.bestStreak)||0,0,999));
   g.ended=!!raw.ended;g.dayEarned=clamp(Math.floor(raw.dayEarned)||0,0,g.freePlay?999999:g.earned);
   g.daySales=Array.isArray(raw.daySales)?raw.daySales.filter(function(e){
     return e&&isSpecies(e.species)&&Number.isFinite(e.weight)&&Number.isFinite(e.price)&&
