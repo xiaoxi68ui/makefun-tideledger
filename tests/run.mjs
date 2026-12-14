@@ -872,8 +872,17 @@ for (let run = 0; run < 60; run++) {
     'market ledger latest entry is the cover marlin +1163g');
   ok(!mainSrc.includes('price:512'), 'no orphan 512g marlin entry left in staging');
   // cover slogan + key hint, struggle feedback in real render path
-  ok(mainSrc.includes('HOLD TO REEL — RELEASE THE SURGE'), 'cover slogan present');
-  ok(mainSrc.includes("'hold SPACE / mouse'"), 'cover key hint rides with slogan');
+  ok(mainSrc.includes('HOLD TO REEL — RELEASE THE SURGE'), 'title slogan present');
+  ok(mainSrc.includes('hold SPACE / mouse · sweet '), 'fight instruction carries key hint + sweet zone');
+  ok(mainSrc.includes("'RELEASE IN '+tg0.in.toFixed(1)+'s'"), 'single big release instruction with countdown');
+  ok(!mainSrc.includes('RELEASE SOON'), 'duplicate RELEASE SOON button gone');
+  ok(mainSrc.includes('24 SPECIES · 6 WATERS · 10 BAITS · 7 RODS · 9 FAVORS · 7 DAYS'),
+    'fight bottom scale strip with real counts');
+  ok(mainSrc.includes("chip(88,82,'YOU'") && mainSrc.includes("'FISH · '"),
+    'YOU / FISH direct labels on the fight screen');
+  ok(mainSrc.includes('function drawFavorModal()') && mainSrc.includes('HARBOR FAVOR — DAY '),
+    'favor choice modal present');
+  ok(mainSrc.includes('BAIT_ONE[b.id]'), 'market bait cards one-line effects');
   ok(mainSrc.includes('surgeSoon:surgeSoon0'), 'fight passes surge state to the line');
   ok(renderSrc.includes('opts.surgeSoon'), 'line highlights when a surge is incoming');
   ok(mainSrc.includes('REDUCED?0.25:1'), 'struggle respects reduced motion');
@@ -890,6 +899,197 @@ for (let run = 0; run < 60; run++) {
   ok(mainSrc.includes('goalTotal=g.earned+holdWorth') &&
      mainSrc.includes("'GOAL '+L.GOAL_GOLD+'g'"),
     'caught screen draws earned+hold goal bar with marker');
+}
+
+
+// --- Harbor Favors: daily 3-choice system, every favor triggered ---
+{
+  eq(L.FAVORS.length, 9, '9 harbor favors in the pool');
+  eq(new Set(L.FAVORS.map(f => f.id)).size, 9, 'favor ids unique');
+  ok(L.FAVORS.every(f => f.cost > 0 && f.short && f.desc), 'favors priced + described');
+  // day 1 teaches basics: no offers; day 2+ offers exactly 3 distinct
+  const g1 = L.newGame(4242); L.startDay(g1);
+  eq(g1.favorOffers.length, 0, 'day 1 has no favor offers');
+  L.nextDay(g1);
+  eq(g1.favorOffers.length, 3, 'day 2 offers 3 favors');
+  eq(new Set(g1.favorOffers).size, 3, 'favor offers distinct');
+  ok(g1.favorOffers.every(id => L.favorById(id)), 'favor offers are real favors');
+  // offers are deterministic per seed+day and do not perturb market rng
+  const ga = L.newGame(777); L.startDay(ga); L.nextDay(ga);
+  const gb = L.newGame(777); L.startDay(gb); L.nextDay(gb);
+  eq(ga.favorOffers.join(), gb.favorOffers.join(), 'same seed same favor offers');
+  eq(JSON.stringify(ga.market), JSON.stringify(gb.market), 'offers do not perturb market');
+  // choose: pays gold, one only, must be offered
+  const gc = L.newGame(99); L.startDay(gc); L.nextDay(gc); gc.gold = 100000;
+  const pick = gc.favorOffers[0], cost = L.favorCost(gc, L.favorById(pick));
+  eq(L.chooseFavor(gc, 'not-offered'), false, 'cannot choose a favor not offered');
+  const goldBefore = gc.gold;
+  ok(L.chooseFavor(gc, pick), 'choose offered favor');
+  eq(gc.gold, goldBefore - cost, 'favor cost paid exactly');
+  eq(L.activeFavor(gc).id, pick, 'chosen favor is active today');
+  eq(L.chooseFavor(gc, gc.favorOffers[0] || pick), false, 'second favor refused');
+  eq(gc.favorOffers.length, 0, 'offers cleared after choosing');
+  // broke: cannot choose, can decline free; decline is final for the day
+  const gd = L.newGame(100); L.startDay(gd); L.nextDay(gd); gd.gold = 0;
+  eq(L.chooseFavor(gd, gd.favorOffers[0]), false, 'broke cannot buy a favor');
+  ok(L.declineFavor(gd), 'decline is free');
+  eq(L.activeFavor(gd), null, 'declined favor has no effect');
+  eq(L.declineFavor(gd), false, 'cannot decline twice');
+  // yesterday's favor never leaks into today
+  const ge = L.newGame(101); L.startDay(ge); L.nextDay(ge); ge.gold = 100000;
+  L.chooseFavor(ge, ge.favorOffers[0]);
+  const yesterday = ge.favor; L.nextDay(ge);
+  ok(ge.favor !== yesterday || ge.favor === null, 'new day clears yesterday favor');
+  eq(L.activeFavor(ge), null, 'no active favor before choosing today');
+  // every favor has a real, distinct effect (trigger each one)
+  function withFavor(id) {
+    const g = L.newGame(55); g.day = 3; g.gold = 100000; L.startDay(g);
+    g.favorOffers = [id]; ok(L.chooseFavor(g, id), 'trigger favor ' + id); return g;
+  }
+  const base = L.newGame(55); base.day = 3; L.startDay(base);
+  ok(L.castMods(withFavor('chumline'), 'worm').biteSpeed >
+     L.castMods(base, 'worm').biteSpeed * 1.2, 'chumline bites faster');
+  ok(L.castMods(withFavor('chumline'), 'worm').feintMult > 1.2, 'chumline feints more (downside)');
+  const tgBase = L.tideAt(base).price, tgFav = L.tideAt(withFavor('tideglass')).price;
+  ok(Math.abs(tgFav - tgBase - 0.05) < 0.001, 'tideglass tide price +0.05');
+  ok(L.castMods(withFavor('tideglass'), 'worm').surgeMult > 1.05, 'tideglass surges harder (downside)');
+  eq(L.baitPrice(withFavor('guild'), 'moon'), 225, 'guild bait price -25% (300->225)');
+  eq(L.baitPrice(base, 'moon'), 300, 'base bait price unchanged');
+  const gGuild = withFavor('guild'); gGuild.earned = 99999; const gg0 = gGuild.gold;
+  ok(L.buyBait(gGuild, 'moon') && gg0 - gGuild.gold === 225, 'guild discount charged at buy');
+  const gAuc = withFavor('auction'); gAuc.contracts = [{ species: 1, need: 1, have: 0, bonus: 100, paid: false }];
+  gAuc.hold = [{ species: 1, weight: 1, value: 1000, margin: 0, day: 3 }];
+  const aucPrice = L.sellPriceOf(gAuc, gAuc.hold[0]);
+  ok(aucPrice > L.sellPriceOf(base, { species: 1, value: 1000 }) * 1.05, 'auction sales +10%');
+  const aucTotal = L.sellEntry(gAuc, 0);
+  eq(aucTotal, aucPrice + 125, 'auction contract bonus +25% (100->125)');
+  eq(L.lineLimit(withFavor('tarline')), L.lineLimit(base) + 10, 'tarline line limit +10');
+  ok(L.castMods(withFavor('tarline'), 'worm').hookMult > L.castMods(base, 'worm').hookMult * 1.1, 'tarline hook drains faster (downside)');
+  eq(L.sweetZone(withFavor('sweetwater')).join('-'), '41-84', 'sweetwater widens sweet zone');
+  ok(L.castMods(withFavor('sweetwater'), 'worm').comboRate < 0.95, 'sweetwater combo slower (downside)');
+  ok(L.castMods(withFavor('deepcharm'), 'worm').rareMult >= 1.5, 'deepcharm rare x1.5');
+  eq(L.castMods(withFavor('deepcharm'), 'worm').depthPull, 4, 'deepcharm fish 4m deeper');
+  eq(L.castsToday(withFavor('earlybell')), L.castsToday(base) + 1, 'earlybell +1 cast');
+  ok(L.castMods(withFavor('earlybell'), 'worm').biteSpeed < 0.95, 'earlybell bites slower (downside)');
+  const gInk = withFavor('marginink'); gInk.rods.moonbone = true;
+  eq(L.castMods(gInk, 'worm', 'moonbone').marginStep, 0.05, 'marginink stamps +5% with moonbone');
+  ok(L.perfectWindow(withFavor('marginink'), 'worm') <
+     L.perfectWindow(base, 'worm'), 'marginink perfect window smaller (downside)');
+  // favor folds into fight surge + value sell, snapshot-consistent
+  const gSurge = withFavor('tideglass'); gSurge.spot = 3;
+  const fSurge = L.startFight(gSurge, { species: 13, weight: 8.4, depth: 40, bait: 'minnow' }, true);
+  const gPlain = L.newGame(55); gPlain.day = 3; L.startDay(gPlain); gPlain.spot = 3;
+  const fPlain = L.startFight(gPlain, { species: 13, weight: 8.4, depth: 40, bait: 'minnow' }, true);
+  ok(L.surgePower(gSurge, fSurge) > L.surgePower(gPlain, fPlain), 'tideglass surge reaches the fight');
+  // sanitize: forged / stale favors stripped, valid kept, offers deduped
+  const kept = L.sanitize({ seed: 1, day: 3, favor: 'guild', favorDay: 3 });
+  eq(L.activeFavor(kept).id, 'guild', 'valid favor survives save');
+  eq(L.sanitize({ seed: 1, day: 3, favor: 'guild', favorDay: 2 }).favor, null,
+    'stale favor from yesterday stripped');
+  eq(L.sanitize({ seed: 1, day: 3, favor: 'hack', favorDay: 3 }).favor, null,
+    'forged favor id stripped');
+  const off = L.sanitize({ seed: 1, day: 3, favorOffers: ['guild', 'guild', 'hack', 'auction', 'tarline', 'chumline'] });
+  eq(off.favorOffers.join(), 'guild,auction,tarline', 'offers deduped, capped at 3, junk dropped');
+  eq(L.sanitize({ seed: 1, day: 1, favorOffers: ['guild'] }).favorOffers.length, 0,
+    'day-1 offers stripped in sanitize');
+  eq(L.sanitize({ seed: 1, day: 3, favor: 'none', favorDay: 3,
+    favorOffers: ['guild'] }).favorOffers.length, 0, 'declined day keeps no offers');
+  // mid-fight refresh keeps the favor (mods recomputed with it)
+  const gMid = withFavor('tarline'); gMid.spot = 3;
+  L.startFight(gMid, { species: 13, weight: 8.4, depth: 40, bait: 'worm' }, false);
+  const backMid = L.sanitize(JSON.parse(JSON.stringify(gMid)));
+  eq(L.activeFavor(backMid).id, 'tarline', 'favor survives mid-fight refresh');
+  eq(L.lineLimit(backMid), L.lineLimit(gMid), 'favor line limit survives refresh');
+  // favor-choosing bot still reaches the goal economy (median sane)
+  const earnsF = [];
+  for (let run = 0; run < 20; run++) {
+    const g = L.newGame(9000 + run * 37); L.startDay(g); let guard = 0;
+    while (!g.ended && guard++ < 300) {
+      if (g.favorOffers.length) {
+        const wanted = ['auction', 'earlybell', 'guild', 'tideglass']
+          .filter(id => g.favorOffers.includes(id) && g.gold >= L.favorCost(g, L.favorById(id)));
+        if (wanted.length && g.gold > 900) L.chooseFavor(g, wanted[0]);
+        else L.declineFavor(g);
+      }
+      while (g.cast < L.castsToday(g)) {
+        for (let i = 5; i >= 0; i--) if (L.spotUnlocked(g, i)) { g.spot = i; break; }
+        const spot = L.SPOTS[g.spot], depth = Math.round((spot.depth[0] + spot.depth[1]) / 2);
+        const bait = L.BAITS.find(b => g.baits[b.id] > 0 && b.id !== 'moon') || L.BAITS[0];
+        if (g.baits[bait.id] > 0) g.baits[bait.id]--;
+        const sp = L.pickFish(g, depth, bait.id);
+        if (sp && L.rng(g) < 0.85) {
+          L.startFight(g, L.makeCatch(g, sp, depth, bait.id), L.rng(g) < 0.3);
+          let st = 0;
+          while (g.fight.state === 'fight' && st++ < 10800)
+            L.stepFight(g, 1 / 60, g.fight.tension < 68 && g.fight.surgeT <= 0);
+          if (g.fight.state === 'caught') L.landCatch(g); else g.fight = null;
+        }
+        L.endCast(g);
+      }
+      L.sellAll(g);
+      for (const b of L.BAITS) while (g.baits[b.id] < 4 && g.gold > b.cost + 40) { if (!L.buyBait(g, b.id)) break; }
+      const rod = L.RODS.filter(r => !g.rods[r.id] && L.rodUnlocked(g, r)).sort((a, b) => a.cost - b.cost)[0];
+      if (rod && g.gold > rod.cost + 200) L.buyRod(g, rod.id);
+      const gear = L.GEAR.filter(it => !g.gear[it.id]).sort((a, b) => a.cost - b.cost)[0];
+      if (gear) L.buyGear(g, gear.id);
+      L.nextDay(g);
+    }
+    ok(g.ended, 'favor bot run ' + run + ' ends');
+    earnsF.push(g.earned);
+  }
+  earnsF.sort((a, b) => a - b);
+  ok(earnsF[10] > 30000, 'favor bot median earned sane: ' + earnsF[10]);
+  console.log('favor bot median earned', earnsF[10]);
+}
+
+// --- fight advice: one calculable instruction ---
+{
+  const g = L.newGame(20261213); g.day = 3; g.cast = 3; g.spot = 3;
+  g.gear = { line2: true, lantern: true, tea: true };
+  g.rods = { harbor: true, moonbone: true }; g.rod = 'moonbone';
+  g.favor = 'chumline'; g.favorDay = 3;
+  const f = L.startFight(g, { species: 13, weight: 8.4, depth: 34, bait: 'minnow', rod: 'moonbone' }, true);
+  f.tension = 72; f.surgeIn = 1.2;
+  const adv = L.fightAdvice(g, f);
+  eq(adv.action, 'RELEASE_SOON', 'cover staging advice: release soon');
+  eq(adv.surgePow, 34, 'cover surge +34 (chumline does not change surge)');
+  eq(adv.releasePeak, 94, 'cover release peak ~94');
+  ok(adv.holdRate > 15 && adv.holdRate < 22, 'hold rate calculable: +' + adv.holdRate + '/s');
+  ok(Math.abs(adv.sweetTopIn - (80 - 72) / adv.holdRate) < 0.02, 'sweet-top seconds exact');
+  ok(Math.abs(adv.snapIn - (115 - 72) / adv.holdRate) < 0.02, 'snap seconds exact');
+  ok(adv.inSweet && adv.limit === 115, 'advice sweet/limit match staging');
+  eq(L.valueOf(g, f.fish, 14, true, 2).total, 1163, 'chumline leaves cover value 1163g');
+  f.surgeIn = 5; eq(L.fightAdvice(g, f).action, 'HOLD', 'calm sweet zone = HOLD');
+  f.tension = 10; eq(L.fightAdvice(g, f).action, 'HOLD_SLACK', 'slack = HOLD_SLACK');
+  f.tension = 95; eq(L.fightAdvice(g, f).action, 'EASE_OFF', 'above sweet = EASE_OFF');
+  f.surgeT = 0.5; eq(L.fightAdvice(g, f).action, 'RELEASE', 'active surge = RELEASE');
+  f.surgeT = 0; f.tension = 60; f.surgeIn = 1.0;
+  eq(L.fightAdvice(g, f).action, 'RELEASE_SOON', 'imminent surge beats HOLD');
+}
+
+// --- today's 3 bait picks: counter tempers, feed contracts, favor synergy ---
+{
+  const g = L.newGame(20261213); g.day = 3; g.spot = 3; g.earned = 8363;
+  g.favor = 'chumline'; g.favorDay = 3;
+  g.contracts = [{ species: 14, need: 2, have: 1, bonus: 392, paid: false }];
+  const picks = L.recommendedBaits(g);
+  eq(picks.length, 3, 'exactly 3 bait picks');
+  eq(new Set(picks.map(p => p.id)).size, 3, 'picks distinct');
+  ok(picks.every(p => L.baitUnlocked(g, L.baitById(p.id))), 'picks are unlocked baits');
+  ok(picks.every(p => p.reason && p.reason.length > 3), 'every pick carries a reason');
+  ok(picks.some(p => p.id === 'minnow'), 'Moon Reef picks Iron Minnow (calms LUNGE)');
+  ok(picks.some(p => p.id === 'fruit'), 'contract Coral Queen picks Moonfruit');
+  eq(L.recommendedBaits(g).map(p => p.id).join(), picks.map(p => p.id).join(),
+    'picks deterministic for same state');
+  const g0 = L.newGame(7); g0.spot = 0;
+  const p0 = L.recommendedBaits(g0);
+  eq(p0.length, 3, 'day-1 shallows still get 3 picks');
+  ok(p0.every(p => (L.baitById(p.id).unlock || 0) === 0), 'day-1 picks need no unlock');
+  const mainSrc2 = readFileSync(join(here, '..', 'game', 'src', 'main.js'), 'utf8');
+  ok(mainSrc2.includes('ring countdown'), 'fight banner has ring countdown');
+  ok(mainSrc2.includes('FAVOR · '), 'favor status card on fight screen');
+  ok(!mainSrc2.includes("CALMED ':'"), 'duplicate CALMED pill removed from right panel');
+  ok(mainSrc2.includes("today\\'s 3 picks"), 'market header names today picks');
 }
 
 console.log(pass + ' passed, ' + fail + ' failed');
